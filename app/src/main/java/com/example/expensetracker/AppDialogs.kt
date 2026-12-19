@@ -205,6 +205,51 @@ object AppDialogs {
         dialog.show()
     }
 
+    fun showDeleteAccountDialog(context: Context, onConfirmDelete: () -> Unit) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
+        val dialog = createStyledDialog(context, view)
+
+        val ivBadge = view.findViewById<ImageView>(R.id.ivDialogBadge)
+        val tvTitle = view.findViewById<TextView>(R.id.tvDialogTitle)
+        val tvMessage = view.findViewById<TextView>(R.id.tvDialogMessage)
+        val btnCancel = view.findViewById<TextView>(R.id.btnDialogCancel)
+        val btnConfirm = view.findViewById<TextView>(R.id.btnDialogConfirm)
+
+        styleBadge(context, ivBadge, R.drawable.ic_delete, R.color.expense, R.color.chip_expense_bg)
+        tvTitle.text = "Delete account?"
+        tvMessage.text = "This permanently deletes your cloud backup, local transactions, and SpendSnap account. This cannot be undone."
+        btnConfirm.text = "Delete"
+
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnConfirm.setOnClickListener {
+            dialog.dismiss()
+            onConfirmDelete()
+        }
+        dialog.show()
+    }
+
+    fun showPrivacyPolicyDialog(context: Context) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
+        val dialog = createStyledDialog(context, view)
+
+        val ivBadge = view.findViewById<ImageView>(R.id.ivDialogBadge)
+        val tvTitle = view.findViewById<TextView>(R.id.tvDialogTitle)
+        val tvMessage = view.findViewById<TextView>(R.id.tvDialogMessage)
+        val btnCancel = view.findViewById<TextView>(R.id.btnDialogCancel)
+        val btnConfirm = view.findViewById<TextView>(R.id.btnDialogConfirm)
+
+        styleBadge(context, ivBadge, R.drawable.ic_info, R.color.info, R.color.info_soft)
+        tvTitle.text = "Privacy & Data"
+        tvMessage.text = "SpendSnap stores your transactions locally on your device. If you sign in with Google, your data syncs securely to your private Firebase account.\n\nCamera & Microphone are used only when you tap AI Scan or Voice Log. MFS Auto-Detect (if enabled) only reads financial alerts to log transactions and never shares personal messages."
+
+        btnCancel.visibility = View.GONE
+        btnConfirm.text = "Got it"
+        btnConfirm.setBackgroundResource(R.drawable.bg_lime_button_14)
+        btnConfirm.setTextColor(ContextCompat.getColor(context, R.color.on_lime))
+        btnConfirm.setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
     fun showPermissionDialog(
         context: Context,
         @DrawableRes iconRes: Int,
@@ -851,5 +896,161 @@ object AppDialogs {
         sheet.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
         sheet.show()
         etSms.requestFocus()
+    }
+
+    fun showVoiceListeningSheet(
+        context: Context,
+        onTranscriptReady: (String) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_voice_listening, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val tvLang = view.findViewById<TextView>(R.id.tvVoiceLangToggle)
+        val tvStatus = view.findViewById<TextView>(R.id.tvVoiceStatus)
+        val tvLiveText = view.findViewById<TextView>(R.id.tvVoiceLiveText)
+        val vPulse = view.findViewById<View>(R.id.vVoicePulse)
+        val bars = listOf(
+            view.findViewById<View>(R.id.barVoice1),
+            view.findViewById<View>(R.id.barVoice2),
+            view.findViewById<View>(R.id.barVoice3),
+            view.findViewById<View>(R.id.barVoice4),
+            view.findViewById<View>(R.id.barVoice5)
+        )
+        val btnCancel = view.findViewById<TextView>(R.id.btnVoiceCancel)
+        val btnDone = view.findViewById<TextView>(R.id.btnVoiceDone)
+
+        var useBangla = false
+        var latestTranscript = ""
+        var delivered = false
+        val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
+
+        fun startListening() {
+            val langTag = if (useBangla) "bn-BD" else "en-US"
+            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, langTag)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            tvStatus.text = "Listening..."
+            recognizer.startListening(intent)
+        }
+
+        fun submitIfReady() {
+            if (delivered) return
+            delivered = true
+            val text = latestTranscript.trim()
+            sheet.dismiss()
+            if (text.isNotEmpty()) {
+                onTranscriptReady(text)
+            }
+        }
+
+        recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) {
+                tvStatus.text = "Listening..."
+            }
+
+            override fun onBeginningOfSpeech() {
+                tvStatus.text = "Hearing you..."
+            }
+
+            override fun onRmsChanged(rmsdB: Float) {
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.4f)
+                vPulse.scaleX = 0.92f + level * 0.25f
+                vPulse.scaleY = 0.92f + level * 0.25f
+                val factors = floatArrayOf(0.55f, 0.85f, 1.15f, 0.85f, 0.55f)
+                bars.forEachIndexed { i, bar ->
+                    bar.scaleY = (0.4f + level * factors[i]).coerceIn(0.4f, 1.8f)
+                }
+            }
+
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+            override fun onEndOfSpeech() {
+                tvStatus.text = "Processing..."
+            }
+
+            override fun onError(error: Int) {
+                if (!sheet.isShowing || delivered) return
+                if (latestTranscript.isNotBlank()) {
+                    submitIfReady()
+                } else {
+                    tvStatus.text = "Tap Done or switch language & speak"
+                }
+            }
+
+            override fun onResults(results: android.os.Bundle?) {
+                val spoken = results
+                    ?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                if (spoken.isNotEmpty()) {
+                    latestTranscript = spoken
+                    tvLiveText.text = spoken
+                    tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                }
+                submitIfReady()
+            }
+
+            override fun onPartialResults(partialResults: android.os.Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                if (partial.isNotEmpty()) {
+                    latestTranscript = partial
+                    tvLiveText.text = partial
+                    tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+        })
+
+        tvLang.setOnClickListener {
+            HapticHelper.tap(it)
+            useBangla = !useBangla
+            tvLang.text = if (useBangla) "বাংলা (BN)" else "English (EN)"
+            tvLiveText.text = if (useBangla) {
+                "বলুন: \"চা ২০ টাকা, রিকশা ৪০\""
+            } else {
+                "Say e.g. \"Cha 20, Rickshaw 40\" or \"Medicine 100\""
+            }
+            tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            latestTranscript = ""
+            recognizer.cancel()
+            startListening()
+        }
+
+        btnCancel.setOnClickListener {
+            HapticHelper.tap(it)
+            delivered = true
+            sheet.dismiss()
+        }
+
+        btnDone.setOnClickListener {
+            HapticHelper.confirm(it)
+            if (latestTranscript.isNotBlank()) {
+                submitIfReady()
+            } else {
+                recognizer.stopListening()
+            }
+        }
+
+        sheet.setOnDismissListener {
+            try {
+                recognizer.destroy()
+            } catch (_: Exception) {
+            }
+        }
+
+        sheet.show()
+        startListening()
     }
 }

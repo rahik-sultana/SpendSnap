@@ -69,21 +69,24 @@ class AddExpenseActivity : AppCompatActivity() {
         }
     }
 
+    private var pendingCaptureUri: Uri? = null
+
     private val snapCameraLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicturePreview()
-    ) { bitmap: Bitmap? ->
-        if (bitmap != null) onSnapBitmapReady?.invoke(bitmap)
+        ActivityResultContracts.TakePicture()
+    ) { success ->
+        val uri = pendingCaptureUri
+        if (success && uri != null) {
+            val bitmap = SnapImageUtils.decodeBitmap(this, uri)
+            if (bitmap != null) onSnapBitmapReady?.invoke(bitmap)
+            else Toast.makeText(this, "Could not read captured photo", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private val snapGalleryLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null) {
-            val bitmap = try {
-                contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
-            } catch (_: Exception) {
-                null
-            }
+            val bitmap = SnapImageUtils.decodeBitmap(this, uri)
             if (bitmap != null) {
                 onSnapBitmapReady?.invoke(bitmap)
             } else {
@@ -96,10 +99,16 @@ class AddExpenseActivity : AppCompatActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         if (granted) {
-            snapCameraLauncher.launch(null)
+            launchSnapCamera()
         } else {
             Toast.makeText(this, "Camera permission denied", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun launchSnapCamera() {
+        val uri = SnapImageUtils.createCaptureUri(this)
+        pendingCaptureUri = uri
+        snapCameraLauncher.launch(uri)
     }
 
     private val incomeSources = listOf(
@@ -391,29 +400,45 @@ class AddExpenseActivity : AppCompatActivity() {
         }
 
         onSnapBitmapReady = { bitmap ->
-            val loading = AppDialogs.showSnapAnalyzingDialog(this, bitmap)
-            SmartSnapAnalyzer.analyze(bitmap) { result ->
-                if (!isFinishing && !isDestroyed) {
-                    loading.dismiss()
-                    etNote.setText(result.title)
-                    etNote.setSelection(result.title.length)
-                    if (result.category != Category.INCOME) {
-                        selectedCategory = result.category
+            if (!SmartSnapAnalyzer.isOnline(this)) {
+                Toast.makeText(
+                    this,
+                    "AI Scan needs internet. Connect to Wi-Fi or mobile data.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                val loading = AppDialogs.showSnapAnalyzingDialog(this, bitmap)
+                SmartSnapAnalyzer.analyze(this, bitmap) { result, errorMsg ->
+                    if (!isFinishing && !isDestroyed) {
+                        loading.dismiss()
+                        if (result == null) {
+                            Toast.makeText(
+                                this,
+                                errorMsg ?: "Could not identify item",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@analyze
+                        }
+                        etNote.setText(result.title)
+                        etNote.setSelection(result.title.length)
+                        if (result.category != Category.INCOME) {
+                            selectedCategory = result.category
+                        }
+                        updateTypeSelection("EXPENSE")
+                        if (result.amount != null && result.amount > 0L) {
+                            val amtStr = result.amount.toString()
+                            etBigAmount.setText(amtStr)
+                            etBigAmount.setSelection(amtStr.length)
+                        } else {
+                            etBigAmount.requestFocus()
+                        }
+                        HapticHelper.confirm(btnAddAiSnap)
+                        Toast.makeText(
+                            this,
+                            "Detected: ${result.title} (${result.category.label})",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
-                    updateTypeSelection("EXPENSE")
-                    if (result.amount != null && result.amount > 0L) {
-                        val amtStr = result.amount.toString()
-                        etBigAmount.setText(amtStr)
-                        etBigAmount.setSelection(amtStr.length)
-                    } else {
-                        etBigAmount.requestFocus()
-                    }
-                    HapticHelper.confirm(btnAddAiSnap)
-                    Toast.makeText(
-                        this,
-                        "Detected: ${result.title} (${result.category.label})",
-                        Toast.LENGTH_SHORT
-                    ).show()
                 }
             }
         }
@@ -429,7 +454,7 @@ class AddExpenseActivity : AppCompatActivity() {
                         Manifest.permission.CAMERA
                     ) == PackageManager.PERMISSION_GRANTED
                     if (granted) {
-                        snapCameraLauncher.launch(null)
+                        launchSnapCamera()
                     } else {
                         AppDialogs.showPermissionDialog(
                             context = this,
@@ -450,7 +475,7 @@ class AddExpenseActivity : AppCompatActivity() {
             SmartVoiceParser.parse(transcript) { items ->
                 if (isFinishing || isDestroyed) return@parse
                 if (items.isEmpty()) {
-                    Toast.makeText(this, "Could not find an amount in \"$transcript\"", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Could not understand \"$transcript\"", Toast.LENGTH_LONG).show()
                     return@parse
                 }
                 if (items.size == 1) {
@@ -463,16 +488,29 @@ class AddExpenseActivity : AppCompatActivity() {
                         selectedCategory = single.category
                         updateTypeSelection("EXPENSE")
                     }
-                    val amtStr = single.amount.toString()
-                    etBigAmount.setText(amtStr)
-                    etBigAmount.setSelection(amtStr.length)
+                    if (single.amount > 0L) {
+                        val amtStr = single.amount.toString()
+                        etBigAmount.setText(amtStr)
+                        etBigAmount.setSelection(amtStr.length)
+                    } else {
+                        etBigAmount.requestFocus()
+                    }
                     HapticHelper.confirm(btnAddVoiceLog)
                     Toast.makeText(this, "Voice filled: ${single.title}", Toast.LENGTH_SHORT).show()
                 } else {
+                    val pricedItems = items.filter { it.amount > 0L }
+                    if (pricedItems.isEmpty()) {
+                        val first = items.first()
+                        etNote.setText(first.title)
+                        selectedCategory = first.category
+                        updateTypeSelection("EXPENSE")
+                        etBigAmount.requestFocus()
+                        return@parse
+                    }
                     AppDialogs.showVoiceReviewSheet(
                         context = this,
                         transcript = transcript,
-                        items = items,
+                        items = pricedItems,
                         onSaveAll = { chosen ->
                             val nowMs = System.currentTimeMillis()
                             chosen.forEachIndexed { i, item ->
@@ -621,8 +659,15 @@ class AddExpenseActivity : AppCompatActivity() {
     }
 
     private fun launchVoiceRecognizer() {
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            AppDialogs.showVoiceListeningSheet(this) { transcript ->
+                onVoiceTranscriptReady?.invoke(transcript)
+            }
+            return
+        }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
             putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak expenses (e.g. Cha 20, Rickshaw 40)")
         }
         try {

@@ -14,13 +14,17 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.switchmaterial.SwitchMaterial
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.abs
 
 class ProfileFragment : Fragment() {
@@ -37,8 +41,12 @@ class ProfileFragment : Fragment() {
     private lateinit var layoutSignedInCloudCard: View
     private lateinit var btnProfileGoogleSignIn: MaterialButton
     private lateinit var rowCloudSync: View
+    private lateinit var rowExportCsv: View
+    private lateinit var rowPrivacyPolicy: View
     private lateinit var rowLogOut: View
     private lateinit var dividerLogOut: View
+    private lateinit var rowDeleteAccount: View
+    private lateinit var dividerDeleteAccount: View
     private lateinit var rowResetProfile: View
 
     private val pickImageLauncher = registerForActivityResult(
@@ -136,8 +144,12 @@ class ProfileFragment : Fragment() {
         layoutSignedInCloudCard = view.findViewById(R.id.layoutSignedInCloudCard)
         btnProfileGoogleSignIn = view.findViewById(R.id.btnProfileGoogleSignIn)
         rowCloudSync = view.findViewById(R.id.rowCloudSync)
+        rowExportCsv = view.findViewById(R.id.rowExportCsv)
+        rowPrivacyPolicy = view.findViewById(R.id.rowPrivacyPolicy)
         rowLogOut = view.findViewById(R.id.rowLogOut)
         dividerLogOut = view.findViewById(R.id.dividerLogOut)
+        rowDeleteAccount = view.findViewById(R.id.rowDeleteAccount)
+        dividerDeleteAccount = view.findViewById(R.id.dividerDeleteAccount)
         rowResetProfile = view.findViewById(R.id.rowResetProfile)
         ivProfileImage.clipToOutline = true
 
@@ -146,7 +158,6 @@ class ProfileFragment : Fragment() {
         val switchThemeMode = view.findViewById<SwitchMaterial>(R.id.switchThemeMode)
         val switchDailyReminder = view.findViewById<SwitchMaterial>(R.id.switchDailyReminder)
         val switchHaptic = view.findViewById<SwitchMaterial>(R.id.switchHaptic)
-        val switchMfsAutoDetect = view.findViewById<SwitchMaterial>(R.id.switchMfsAutoDetect)
         val rowMonthlyBudget = view.findViewById<View>(R.id.rowMonthlyBudget)
         val tvProfileBudgetValue = view.findViewById<TextView>(R.id.tvProfileBudgetValue)
 
@@ -205,43 +216,6 @@ class ProfileFragment : Fragment() {
                 AppFeedback.show(requireActivity(), "Haptic feedback turned off")
             }
         }
-
-        // Auto-detect Wallet & Bank notifications switch
-        fun syncMfsSwitch() {
-            val active = UserManager.isMfsAutoDetectEnabled(requireContext()) &&
-                MfsNotificationListenerService.isPermissionGranted(requireContext())
-            switchMfsAutoDetect.setOnCheckedChangeListener(null)
-            switchMfsAutoDetect.isChecked = active
-            styleSwitch(switchMfsAutoDetect, active)
-            switchMfsAutoDetect.setOnCheckedChangeListener { _, checked ->
-                HapticHelper.tap(switchMfsAutoDetect)
-                if (checked) {
-                    if (MfsNotificationListenerService.isPermissionGranted(requireContext())) {
-                        UserManager.setMfsAutoDetectEnabled(requireContext(), true)
-                        styleSwitch(switchMfsAutoDetect, true)
-                        AppFeedback.show(requireActivity(), "Wallet & Bank auto-detect enabled", AppFeedback.Tone.SUCCESS)
-                    } else {
-                        switchMfsAutoDetect.isChecked = false
-                        styleSwitch(switchMfsAutoDetect, false)
-                        AppDialogs.showPermissionDialog(
-                            context = requireContext(),
-                            iconRes = R.drawable.ic_sms,
-                            title = "Allow notification access?",
-                            message = "SpendSnap reads incoming bKash, Nagad, Rocket, Upay, and Bank alert notifications to auto-log transactions.",
-                            onAllow = {
-                                UserManager.setMfsAutoDetectEnabled(requireContext(), true)
-                                startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                            }
-                        )
-                    }
-                } else {
-                    UserManager.setMfsAutoDetectEnabled(requireContext(), false)
-                    styleSwitch(switchMfsAutoDetect, false)
-                    AppFeedback.show(requireActivity(), "Wallet & Bank auto-detect turned off")
-                }
-            }
-        }
-        syncMfsSwitch()
 
         // Monthly budget dialog
         fun updateBudgetLabel() {
@@ -331,9 +305,21 @@ class ProfileFragment : Fragment() {
             }
         }
 
+        rowExportCsv.setOnClickListener {
+            HapticHelper.tap(rowExportCsv)
+            exportTransactionsCsv()
+        }
+        rowPrivacyPolicy.setOnClickListener {
+            HapticHelper.tap(rowPrivacyPolicy)
+            AppDialogs.showPrivacyPolicyDialog(requireContext())
+        }
         rowLogOut.setOnClickListener {
             HapticHelper.tap(rowLogOut)
             confirmLogOut()
+        }
+        rowDeleteAccount.setOnClickListener {
+            HapticHelper.tap(rowDeleteAccount)
+            confirmDeleteAccount()
         }
         rowResetProfile.setOnClickListener {
             HapticHelper.tap(rowResetProfile)
@@ -425,12 +411,16 @@ class ProfileFragment : Fragment() {
             layoutSignedInCloudCard.visibility = View.VISIBLE
             rowLogOut.visibility = View.VISIBLE
             dividerLogOut.visibility = View.VISIBLE
+            rowDeleteAccount.visibility = View.VISIBLE
+            dividerDeleteAccount.visibility = View.VISIBLE
         } else {
             tvAccountStatus.text = "Offline Mode · Guest"
             layoutGuestCloudCard.visibility = View.VISIBLE
             layoutSignedInCloudCard.visibility = View.GONE
             rowLogOut.visibility = View.GONE
             dividerLogOut.visibility = View.GONE
+            rowDeleteAccount.visibility = View.GONE
+            dividerDeleteAccount.visibility = View.GONE
         }
     }
 
@@ -445,6 +435,83 @@ class ProfileFragment : Fragment() {
                 intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                 startActivity(intent)
                 requireActivity().finish()
+            }
+        }
+    }
+
+    private fun exportTransactionsCsv() {
+        val transactions = TransactionRepository.getAll(requireContext())
+        if (transactions.isEmpty()) {
+            AppFeedback.show(requireActivity(), "No transactions to export yet")
+            return
+        }
+
+        try {
+            val exportsDir = File(requireContext().cacheDir, "exports").apply { mkdirs() }
+            val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+            val csvFile = File(exportsDir, "SpendSnap_$stamp.csv")
+            val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+
+            csvFile.bufferedWriter().use { out ->
+                out.appendLine("ID,Date,Title,Category,Type,Amount (BDT)")
+                for (tx in transactions) {
+                    val date = dateFmt.format(Date(tx.timeMillis))
+                    val safeTitle = "\"${tx.title.replace("\"", "\"\"")}\""
+                    val type = if (tx.isIncome) "Income" else "Expense"
+                    out.appendLine("${tx.id},$date,$safeTitle,${tx.category.label},$type,${tx.amount}")
+                }
+            }
+
+            val uri = FileProvider.getUriForFile(
+                requireContext(),
+                "${requireContext().packageName}.fileprovider",
+                csvFile
+            )
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/csv"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "SpendSnap Transactions ($stamp)")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(shareIntent, "Export SpendSnap CSV"))
+        } catch (e: Exception) {
+            AppFeedback.show(requireActivity(), e.localizedMessage ?: "Export failed", AppFeedback.Tone.ERROR)
+        }
+    }
+
+    private fun confirmDeleteAccount() {
+        AppDialogs.showDeleteAccountDialog(requireContext()) {
+            HapticHelper.confirm(rowDeleteAccount)
+            val appCtx = requireContext().applicationContext
+            AppFeedback.show(requireActivity(), "Deleting account...")
+            CloudSyncManager.deleteAllCloudData { cloudOk, cloudErr ->
+                if (!cloudOk) {
+                    if (isAdded) {
+                        AppFeedback.show(
+                            requireActivity(),
+                            cloudErr ?: "Failed to delete cloud data",
+                            AppFeedback.Tone.ERROR
+                        )
+                    }
+                    return@deleteAllCloudData
+                }
+                AuthManager.deleteAccount(
+                    context = appCtx,
+                    onSuccess = {
+                        TransactionRepository.clearAll(appCtx)
+                        UserManager.resetUserData(appCtx)
+                        NotificationHelper.cancelDailyReminder(appCtx)
+                        File(appCtx.filesDir, "profile_avatar.jpg").delete()
+                        if (!isAdded) return@deleteAccount
+                        val intent = Intent(requireContext(), WelcomeActivity::class.java)
+                        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        startActivity(intent)
+                        requireActivity().finish()
+                    },
+                    onError = { msg ->
+                        if (isAdded) AppFeedback.show(requireActivity(), msg, AppFeedback.Tone.ERROR)
+                    }
+                )
             }
         }
     }
@@ -506,6 +573,6 @@ class ProfileFragment : Fragment() {
             .filter { it.isNotEmpty() }
             .take(2)
             .joinToString("") { it.first().uppercase() }
-        tvProfileInitials.text = initials.ifEmpty { "ET" }
+        tvProfileInitials.text = initials.ifEmpty { "SS" }
     }
 }

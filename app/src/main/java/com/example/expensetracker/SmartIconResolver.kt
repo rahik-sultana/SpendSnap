@@ -261,6 +261,27 @@ object SmartIconResolver {
         }
     }
 
+    /**
+     * Automatically picks and caches a matching icon (or AI-generated SVG) for a newly
+     * scanned transaction if no local bundled icon already matches its title.
+     */
+    fun autoAssignIconForTransaction(
+        context: Context,
+        txId: Long,
+        title: String,
+        category: Category,
+        onAssigned: () -> Unit
+    ) {
+        if (matchLocal(title, category) != null) return
+        val token = extractLookupToken(title, category) ?: return
+        val appCtx = context.applicationContext
+        searchOnlineLucideIcons(appCtx, token) { hits ->
+            val best = hits.firstOrNull() ?: return@searchOnlineLucideIcons
+            setCustomIconKey(appCtx, txId, best.key)
+            onAssigned()
+        }
+    }
+
     fun bindKeyPreview(iconView: ImageView, context: Context, key: String?, @ColorRes defaultColor: Int) {
         val lucideSvg = getCachedLucideSvg(context, key)
         if (lucideSvg != null) {
@@ -493,7 +514,7 @@ object SmartIconResolver {
         try {
             val aiResponse = runBlocking {
                 val model = Firebase.ai(backend = GenerativeBackend.googleAI())
-                    .generativeModel("gemini-2.5-flash")
+                    .generativeModel("gemini-3.5-flash-lite")
                 val prompt = """
                     User wants a minimalist 24x24 stroke icon for "$query".
                     Reply ONLY with valid JSON (no markdown):
