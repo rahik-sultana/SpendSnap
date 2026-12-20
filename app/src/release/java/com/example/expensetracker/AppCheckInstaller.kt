@@ -1,16 +1,20 @@
 package com.example.expensetracker
 
 import android.content.Context
-import com.google.firebase.Firebase
-import com.google.firebase.appcheck.appCheck
+import com.google.firebase.FirebaseApp
+import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
-import com.google.firebase.initialize
 
 object AppCheckInstaller {
     fun install(context: Context) {
-        Firebase.initialize(context)
-        Firebase.appCheck.installAppCheckProviderFactory(
-            PlayIntegrityAppCheckProviderFactory.getInstance()
-        )
+        try {
+            val app = FirebaseApp.initializeApp(context)
+                ?: FirebaseApp.getApps(context).firstOrNull()
+                ?: return
+            FirebaseAppCheck.getInstance(app).installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+        } catch (_: Exception) {
+        }
     }
 }

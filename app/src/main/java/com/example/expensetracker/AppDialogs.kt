@@ -1044,16 +1044,7 @@ object AppDialogs {
             btnSave.text = "Save ${Format.taka(total)}"
         }
 
-        val autoDetectActive = UserManager.isMfsAutoDetectEnabled(context) &&
-            MfsNotificationListenerService.isPermissionGranted(context)
-        if (!autoDetectActive && onEnableAutoDetect != null) {
-            tvAutoDetectHint.visibility = View.VISIBLE
-            tvAutoDetectHint.setOnClickListener {
-                HapticHelper.tap(it)
-                sheet.dismiss()
-                onEnableAutoDetect()
-            }
-        }
+        tvAutoDetectHint.visibility = View.GONE
 
         btnPasteClip.setOnClickListener {
             HapticHelper.tap(it)
@@ -1348,52 +1339,13 @@ object AppDialogs {
         }
         btnNow.setOnClickListener {
             HapticHelper.confirm(it)
-            val apkUrl = release.apkUrl
-            if (apkUrl.isNullOrBlank()) {
-                sheet.dismiss()
+            sheet.dismiss()
+            val targetUrl = release.apkUrl?.takeIf { url -> url.isNotBlank() } ?: release.htmlUrl
+            try {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
+            } catch (_: Exception) {
                 context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
-                return@setOnClickListener
             }
-
-            cancelled.set(false)
-            layoutActions.visibility = View.GONE
-            layoutProgress.visibility = View.VISIBLE
-            pbDownload.progress = 0
-            tvPct.text = "0%"
-            tvBytes.text = "Starting download…"
-
-            UpdateChecker.downloadAndInstallApk(
-                context = context,
-                apkUrl = apkUrl,
-                cancelled = cancelled,
-                onProgress = { pct, dl, total ->
-                    if (!sheet.isShowing) return@downloadAndInstallApk
-                    pbDownload.progress = pct
-                    tvPct.text = "$pct%"
-                    val dlMb = dl / (1024f * 1024f)
-                    tvBytes.text = if (total > 0L) {
-                        val totMb = total / (1024f * 1024f)
-                        String.format(Locale.US, "%.1f MB / %.1f MB", dlMb, totMb)
-                    } else {
-                        String.format(Locale.US, "%.1f MB downloaded", dlMb)
-                    }
-                },
-                onReadyToInstall = { installIntent ->
-                    if (sheet.isShowing) sheet.dismiss()
-                    try {
-                        context.startActivity(installIntent)
-                    } catch (_: Exception) {
-                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
-                    }
-                },
-                onError = { msg ->
-                    if (!sheet.isShowing) return@downloadAndInstallApk
-                    layoutProgress.visibility = View.GONE
-                    layoutActions.visibility = View.VISIBLE
-                    tvSubtitle.text = msg
-                    tvSubtitle.setTextColor(ContextCompat.getColor(context, R.color.expense))
-                }
-            )
         }
 
         sheet.setOnDismissListener { cancelled.set(true) }
