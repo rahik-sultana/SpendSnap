@@ -240,17 +240,13 @@ object AppDialogs {
     }
 
     fun showQuickGuideDialog(context: Context) {
-        showInfoDialog(
-            context = context,
-            iconRes = R.drawable.ic_quick_scan,
-            iconTintRes = R.color.accent_text,
-            iconBgRes = R.color.lime_soft,
-            title = "Quick Guide",
-            message = "• Snap — Take a photo of any receipt or item to auto-detect title, category, and price.\n\n" +
-                "• Speak — Log multiple items in one go using English, Banglish, or বাংলা (e.g. \"Cha 20, Rickshaw 40\").\n\n" +
-                "• Import & Auto-SMS — Enable Auto-detect in Preferences to log bKash, Nagad, Rocket & Bank alerts automatically.\n\n" +
-                "• Auto Budget — Uses your monthly income as your main budget by default (tap Budget to set a custom limit)."
-        )
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_quick_guide, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+        view.findViewById<View>(R.id.btnGuideGotIt).setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        sheet.show()
     }
 
     private fun showInfoDialog(
