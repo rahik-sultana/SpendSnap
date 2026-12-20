@@ -55,12 +55,12 @@
     </style>
 
     <style name="QuickActionIcon">
-        <item name="android:layout_width">66dp</item>
-        <item name="android:layout_height">66dp</item>
+        <item name="android:layout_width">58dp</item>
+        <item name="android:layout_height">58dp</item>
         <item name="android:background">@drawable/bg_quick_tile</item>
-        <item name="android:elevation">3dp</item>
+        <item name="android:elevation">0dp</item>
         <item name="android:gravity">center</item>
-        <item name="android:padding">19dp</item>
+        <item name="android:padding">16dp</item>
     </style>
 
     <style name="QuickActionLabel">

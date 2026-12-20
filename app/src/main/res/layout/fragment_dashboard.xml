@@ -297,12 +297,16 @@
                 android:orientation="horizontal" />
         </LinearLayout>
 
-        <!-- Quick actions (primary lime Add + 3 dark glass tiles with unified stroke icons) -->
+        <!-- Quick actions Bento Dock (primary lime Add + 3 elevated inner tiles) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp"
-            android:orientation="horizontal">
+            android:background="@drawable/bg_card_container"
+            android:elevation="2dp"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="14dp">
 
             <LinearLayout
                 android:id="@+id/btnQuickAdd"
@@ -375,7 +379,7 @@
             style="@style/TextSectionTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginTop="18dp"
             android:layout_marginBottom="4dp"
             android:text="Recent" />
 
