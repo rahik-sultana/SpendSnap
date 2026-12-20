@@ -643,7 +643,7 @@ object AppDialogs {
         val totalText = if (isIncome) "+${Format.taka(total)}" else "−${Format.taka(total)}"
         val totalColorRes = if (isIncome) R.color.income else R.color.expense
         val emptyText = if (isIncome) "No income logged in $monthLabel." else "No expenses logged in $monthLabel."
-        val addLabel = if (isIncome) "+ Add Income" else "+ Add Expense"
+        val addLabel = if (isIncome) "+ Add Income" else "See all in History"
 
         showTransactionListSheet(
             context = context,
@@ -702,6 +702,10 @@ object AppDialogs {
             rv.layoutManager = LinearLayoutManager(context)
             rv.adapter = listAdapter
             listAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
+            if (transactions.size > 5) {
+                val maxPx = (330 * context.resources.displayMetrics.density).toInt()
+                rv.layoutParams = rv.layoutParams.apply { height = maxPx }
+            }
         }
 
         val btnAdd = view.findViewById<TextView>(R.id.btnDaySheetAdd)

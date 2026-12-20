@@ -508,10 +508,14 @@ class DashboardFragment : Fragment() {
                 transactions = list,
                 onTxClick = { tx -> showTransactionActions(view, tx) },
                 onAddClick = {
-                    startActivity(
-                        Intent(requireContext(), AddExpenseActivity::class.java)
-                            .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, if (isIncome) "INCOME" else "EXPENSE")
-                    )
+                    if (isIncome) {
+                        startActivity(
+                            Intent(requireContext(), AddExpenseActivity::class.java)
+                                .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, "INCOME")
+                        )
+                    } else {
+                        openHistory()
+                    }
                 }
             )
         }
