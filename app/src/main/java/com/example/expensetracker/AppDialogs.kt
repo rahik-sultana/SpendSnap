@@ -400,6 +400,25 @@ object AppDialogs {
         sheet.show()
     }
 
+    fun showExportFormatSheet(
+        context: Context,
+        onExportPdf: () -> Unit,
+        onExportCsv: () -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_export_sheet, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        view.findViewById<View>(R.id.optExportPdf).setOnClickListener {
+            sheet.dismiss()
+            onExportPdf()
+        }
+        view.findViewById<View>(R.id.optExportCsv).setOnClickListener {
+            sheet.dismiss()
+            onExportCsv()
+        }
+        sheet.show()
+    }
+
     fun showTransactionActionsSheet(
         context: Context,
         tx: Transaction,

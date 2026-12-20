@@ -192,9 +192,11 @@
 
         <!-- Big Amount Input with Lime ৳ Badge -->
         <LinearLayout
+            android:id="@+id/layoutAmountHero"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginVertical="24dp"
+            android:layout_marginTop="24dp"
+            android:layout_marginBottom="8dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -228,6 +230,23 @@
                 android:textColorHint="@color/text_muted"
                 android:textSize="48sp" />
         </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvAmountError"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/bg_amount_error_pill"
+            android:drawablePadding="6dp"
+            android:fontFamily="sans-serif-bold"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp"
+            android:text="Enter an amount above ৳0"
+            android:textColor="@color/expense"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <!-- Category 4x2 Grid -->
         <TextView

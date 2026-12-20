@@ -784,7 +784,7 @@ class DashboardFragment : Fragment() {
                 onSaveAll = { chosen ->
                     val nowMs = System.currentTimeMillis()
                     chosen.forEachIndexed { i, item ->
-                        TransactionRepository.add(
+                        val newId = TransactionRepository.add(
                             context = requireContext(),
                             title = item.title,
                             category = item.category,
@@ -792,6 +792,16 @@ class DashboardFragment : Fragment() {
                             isIncome = item.isIncome,
                             timeMillis = nowMs + i
                         )
+                        if (newId > 0L) {
+                            SmartIconResolver.autoAssignIconForTransaction(
+                                requireContext().applicationContext,
+                                newId,
+                                item.title,
+                                item.category
+                            ) {
+                                if (isAdded) view?.let { v -> refreshData(v) }
+                            }
+                        }
                     }
                     NotificationHelper.checkAndNotifyBudget(requireContext())
                     view?.let { refreshData(it) }
