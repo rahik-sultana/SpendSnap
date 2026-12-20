@@ -1285,4 +1285,109 @@ object AppDialogs {
         sheet.show()
         startListening()
     }
+
+    fun showAppUpdateSheet(
+        context: Context,
+        release: UpdateChecker.ReleaseInfo,
+        currentVersion: String
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_app_update, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val tvSubtitle = view.findViewById<TextView>(R.id.tvUpdateSubtitle)
+        val tvVersionPill = view.findViewById<TextView>(R.id.tvUpdateVersionPill)
+        val tvNotesHeader = view.findViewById<TextView>(R.id.tvUpdateNotesHeader)
+        val tvNotesBody = view.findViewById<TextView>(R.id.tvUpdateNotesBody)
+        val layoutActions = view.findViewById<View>(R.id.layoutUpdateActions)
+        val layoutProgress = view.findViewById<View>(R.id.layoutUpdateProgress)
+        val pbDownload = view.findViewById<android.widget.ProgressBar>(R.id.pbUpdateDownload)
+        val tvPct = view.findViewById<TextView>(R.id.tvUpdateProgressPct)
+        val tvBytes = view.findViewById<TextView>(R.id.tvUpdateProgressBytes)
+        val btnCancelDl = view.findViewById<View>(R.id.btnUpdateCancelDownload)
+        val btnLater = view.findViewById<View>(R.id.btnUpdateLater)
+        val btnNow = view.findViewById<View>(R.id.btnUpdateNow)
+        val btnSkip = view.findViewById<TextView>(R.id.btnUpdateSkip)
+
+        val curLabel = if (currentVersion.startsWith("v", ignoreCase = true)) currentVersion else "v$currentVersion"
+        tvVersionPill.text = "$curLabel → ${release.displayVersion}"
+        val sizeMb = if (release.apkSizeBytes > 0L) {
+            String.format(Locale.US, " · %.1f MB APK", release.apkSizeBytes / (1024f * 1024f))
+        } else {
+            ""
+        }
+        tvSubtitle.text = "From GitHub Release$sizeMb"
+        tvNotesHeader.text = "WHAT'S NEW IN ${release.displayVersion.uppercase(Locale.US)}"
+        tvNotesBody.text = release.notes.joinToString("\n") { "✓  $it" }
+        btnSkip.text = "Skip version ${release.displayVersion}"
+
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        btnLater.setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        btnSkip.setOnClickListener {
+            HapticHelper.tap(it)
+            UserManager.setSkippedUpdateVersion(context, release.tagName)
+            sheet.dismiss()
+        }
+        btnCancelDl.setOnClickListener {
+            HapticHelper.tap(it)
+            cancelled.set(true)
+            layoutProgress.visibility = View.GONE
+            layoutActions.visibility = View.VISIBLE
+        }
+        btnNow.setOnClickListener {
+            HapticHelper.confirm(it)
+            val apkUrl = release.apkUrl
+            if (apkUrl.isNullOrBlank()) {
+                sheet.dismiss()
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
+                return@setOnClickListener
+            }
+
+            cancelled.set(false)
+            layoutActions.visibility = View.GONE
+            layoutProgress.visibility = View.VISIBLE
+            pbDownload.progress = 0
+            tvPct.text = "0%"
+            tvBytes.text = "Starting download…"
+
+            UpdateChecker.downloadAndInstallApk(
+                context = context,
+                apkUrl = apkUrl,
+                cancelled = cancelled,
+                onProgress = { pct, dl, total ->
+                    if (!sheet.isShowing) return@downloadAndInstallApk
+                    pbDownload.progress = pct
+                    tvPct.text = "$pct%"
+                    val dlMb = dl / (1024f * 1024f)
+                    tvBytes.text = if (total > 0L) {
+                        val totMb = total / (1024f * 1024f)
+                        String.format(Locale.US, "%.1f MB / %.1f MB", dlMb, totMb)
+                    } else {
+                        String.format(Locale.US, "%.1f MB downloaded", dlMb)
+                    }
+                },
+                onReadyToInstall = { installIntent ->
+                    if (sheet.isShowing) sheet.dismiss()
+                    try {
+                        context.startActivity(installIntent)
+                    } catch (_: Exception) {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
+                    }
+                },
+                onError = { msg ->
+                    if (!sheet.isShowing) return@downloadAndInstallApk
+                    layoutProgress.visibility = View.GONE
+                    layoutActions.visibility = View.VISIBLE
+                    tvSubtitle.text = msg
+                    tvSubtitle.setTextColor(ContextCompat.getColor(context, R.color.expense))
+                }
+            )
+        }
+
+        sheet.setOnDismissListener { cancelled.set(true) }
+        sheet.show()
+    }
 }

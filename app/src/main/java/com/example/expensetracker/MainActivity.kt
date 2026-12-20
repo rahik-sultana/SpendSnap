@@ -138,6 +138,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             ensureNotificationSetup()
             checkBudgetBannerOnLaunch()
+            checkAppUpdateOnLaunch()
         }
     }
 
@@ -210,6 +211,18 @@ class MainActivity : AppCompatActivity() {
                 progressPercent = pct.coerceIn(0, 100),
                 onClick = { openTab(3) }
             )
+        }
+    }
+
+    private fun checkAppUpdateOnLaunch() {
+        UpdateChecker.checkLatestRelease(this) { release ->
+            if (!isFinishing && !isDestroyed) {
+                AppDialogs.showAppUpdateSheet(
+                    context = this,
+                    release = release,
+                    currentVersion = UpdateChecker.currentVersionName(this)
+                )
+            }
         }
     }
 
