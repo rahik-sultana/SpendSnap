@@ -54,14 +54,41 @@ class ProfileFragment : Fragment() {
     private var pendingMfsEnable = false
     private var ignoreMfsSwitchChange = false
 
+    private fun saveCroppedAvatar(bitmap: Bitmap) {
+        val file = File(requireContext().filesDir, "profile_avatar.jpg")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        val uriString = Uri.fromFile(file).toString()
+        UserManager.saveProfileImageUri(requireContext(), uriString)
+        updateProfileAvatar(uriString)
+        CloudSyncManager.saveProfilePhoto(bitmap)
+        AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+    }
+
+    private fun removeProfilePhoto() {
+        UserManager.saveProfileImageUri(requireContext(), null)
+        File(requireContext().filesDir, "profile_avatar.jpg").delete()
+        updateProfileAvatar(null)
+        CloudSyncManager.clearProfilePhoto()
+        AppFeedback.show(requireActivity(), "Photo removed")
+    }
+
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null && isAdded) {
-            val savedUri = persistPickedImage(uri) ?: uri.toString()
-            UserManager.saveProfileImageUri(requireContext(), savedUri)
-            updateProfileAvatar(savedUri)
-            AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+            val decoded = SnapImageUtils.decodeBitmap(requireContext(), uri)
+            if (decoded != null) {
+                AppDialogs.showPhotoCropDialog(requireContext(), decoded) { cropped ->
+                    if (isAdded) saveCroppedAvatar(cropped)
+                }
+            } else {
+                val savedUri = persistPickedImage(uri) ?: uri.toString()
+                UserManager.saveProfileImageUri(requireContext(), savedUri)
+                updateProfileAvatar(savedUri)
+                AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+            }
         }
     }
 
@@ -69,14 +96,9 @@ class ProfileFragment : Fragment() {
         ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
         if (bitmap != null && isAdded) {
-            val file = File(requireContext().filesDir, "profile_avatar.jpg")
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            AppDialogs.showPhotoCropDialog(requireContext(), bitmap) { cropped ->
+                if (isAdded) saveCroppedAvatar(cropped)
             }
-            val uriString = Uri.fromFile(file).toString()
-            UserManager.saveProfileImageUri(requireContext(), uriString)
-            updateProfileAvatar(uriString)
-            AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
         }
     }
 
@@ -136,6 +158,7 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.applySystemBarInsets()
+        (activity as? MainActivity)?.attachNavAutoHide(view)
 
         ivProfileImage = view.findViewById(R.id.ivProfileImage)
         tvProfileInitials = view.findViewById(R.id.tvProfileInitials)
@@ -150,6 +173,7 @@ class ProfileFragment : Fragment() {
         btnProfileGoogleSignIn = view.findViewById(R.id.btnProfileGoogleSignIn)
         rowCloudSync = view.findViewById(R.id.rowCloudSync)
         rowExportCsv = view.findViewById(R.id.rowExportCsv)
+        val rowQuickGuide = view.findViewById<View>(R.id.rowQuickGuide)
         rowPrivacyPolicy = view.findViewById(R.id.rowPrivacyPolicy)
         rowLogOut = view.findViewById(R.id.rowLogOut)
         dividerLogOut = view.findViewById(R.id.dividerLogOut)
@@ -259,15 +283,31 @@ class ProfileFragment : Fragment() {
 
         // Monthly budget dialog
         fun updateBudgetLabel() {
-            val budget = UserManager.getMonthlyBudget(requireContext())
-            tvProfileBudgetValue.text = "${Format.taka(budget)} ›"
+            val budget = UserManager.getEffectiveMonthlyBudget(requireContext())
+            tvProfileBudgetValue.text = if (UserManager.isAutoBudgetFromIncome(requireContext())) {
+                "Auto (${Format.taka(budget)}) ›"
+            } else {
+                "${Format.taka(budget)} ›"
+            }
         }
         updateBudgetLabel()
 
         rowMonthlyBudget.setOnClickListener {
             HapticHelper.tap(rowMonthlyBudget)
-            val currentBudget = UserManager.getMonthlyBudget(requireContext())
-            AppDialogs.showBudgetDialog(requireContext(), currentBudget) { newBudget ->
+            val currentBudget = UserManager.getEffectiveMonthlyBudget(requireContext())
+            AppDialogs.showBudgetDialog(
+                context = requireContext(),
+                currentBudget = if (currentBudget > 0L) currentBudget else UserManager.getMonthlyBudget(requireContext()),
+                onUseAutoIncome = {
+                    updateBudgetLabel()
+                    refreshStats()
+                    AppFeedback.show(
+                        requireActivity(),
+                        "Budget set to Auto (Monthly Income)",
+                        AppFeedback.Tone.SUCCESS
+                    )
+                }
+            ) { newBudget ->
                 UserManager.saveMonthlyBudget(requireContext(), newBudget)
                 updateBudgetLabel()
                 refreshStats()
@@ -300,19 +340,13 @@ class ProfileFragment : Fragment() {
                 hasPhoto = hasPhoto,
                 onTakePhoto = { handleTakePhoto() },
                 onChooseGallery = { pickImageLauncher.launch("image/*") },
-                onRemovePhoto = {
-                    UserManager.saveProfileImageUri(requireContext(), null)
-                    updateProfileAvatar(null)
-                    AppFeedback.show(requireActivity(), "Photo removed")
-                }
+                onRemovePhoto = { removeProfilePhoto() }
             )
         }
 
         btnRemovePhoto.setOnClickListener {
             HapticHelper.tap(btnRemovePhoto)
-            UserManager.saveProfileImageUri(requireContext(), null)
-            updateProfileAvatar(null)
-            AppFeedback.show(requireActivity(), "Photo removed")
+            removeProfilePhoto()
         }
 
         btnProfileGoogleSignIn.setOnClickListener {
@@ -357,6 +391,10 @@ class ProfileFragment : Fragment() {
                 onExportPdf = { exportTransactions(transactions, asPdf = true) },
                 onExportCsv = { exportTransactions(transactions, asPdf = false) }
             )
+        }
+        rowQuickGuide.setOnClickListener {
+            HapticHelper.tap(rowQuickGuide)
+            AppDialogs.showQuickGuideDialog(requireContext())
         }
         rowPrivacyPolicy.setOnClickListener {
             HapticHelper.tap(rowPrivacyPolicy)
@@ -482,8 +520,8 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
-        val usedPercent = ((monthExpense * 100) / budget).toInt()
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext(), transactions)
+        val usedPercent = UserManager.resolveBudgetUsagePct(monthExpense, budget)
         tvStatBudgetUsed.text = "$usedPercent%"
 
         val net = totalIncome - totalExpense
@@ -512,11 +550,20 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    private fun clearLocalSessionData(appCtx: android.content.Context) {
+        TransactionRepository.clearAll(appCtx)
+        SmartIconResolver.clearCustomIconOverrides(appCtx)
+        UserManager.resetUserData(appCtx)
+        NotificationHelper.cancelDailyReminder(appCtx)
+        File(appCtx.filesDir, "profile_avatar.jpg").delete()
+    }
+
     private fun confirmLogOut() {
         AppDialogs.showLogOutDialog(requireContext()) {
             HapticHelper.confirm(rowLogOut)
             val appCtx = requireContext().applicationContext
             AuthManager.signOut(appCtx) {
+                clearLocalSessionData(appCtx)
                 UserManager.setFirstTimeRequired(appCtx)
                 if (!isAdded) return@signOut
                 val intent = Intent(requireContext(), WelcomeActivity::class.java)
@@ -591,10 +638,7 @@ class ProfileFragment : Fragment() {
                 AuthManager.deleteAccount(
                     context = appCtx,
                     onSuccess = {
-                        TransactionRepository.clearAll(appCtx)
-                        UserManager.resetUserData(appCtx)
-                        NotificationHelper.cancelDailyReminder(appCtx)
-                        File(appCtx.filesDir, "profile_avatar.jpg").delete()
+                        clearLocalSessionData(appCtx)
                         if (!isAdded) return@deleteAccount
                         val intent = Intent(requireContext(), WelcomeActivity::class.java)
                         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -613,10 +657,7 @@ class ProfileFragment : Fragment() {
         AppDialogs.showResetDialog(requireContext()) {
             HapticHelper.confirm(rowResetProfile)
             val appCtx = requireContext().applicationContext
-            TransactionRepository.clearAll(appCtx)
-            UserManager.resetUserData(appCtx)
-            NotificationHelper.cancelDailyReminder(appCtx)
-            File(appCtx.filesDir, "profile_avatar.jpg").delete()
+            clearLocalSessionData(appCtx)
             AuthManager.signOut(appCtx) {
                 if (!isAdded) return@signOut
                 val intent = Intent(requireContext(), WelcomeActivity::class.java)

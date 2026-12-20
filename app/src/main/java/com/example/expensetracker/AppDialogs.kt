@@ -229,6 +229,34 @@ object AppDialogs {
     }
 
     fun showPrivacyPolicyDialog(context: Context) {
+        showInfoDialog(
+            context = context,
+            iconRes = R.drawable.ic_info,
+            iconTintRes = R.color.info,
+            iconBgRes = R.color.info_soft,
+            title = "Privacy & Data",
+            message = "SpendSnap stores your transactions locally on your device. If you sign in with Google, your data syncs securely to your private Firebase account.\n\nCamera & Microphone are used only when you tap Snap or Speak. MFS Auto-Detect (if enabled) only reads financial alerts to log transactions and never shares personal messages."
+        )
+    }
+
+    fun showQuickGuideDialog(context: Context) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_quick_guide, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+        view.findViewById<View>(R.id.btnGuideGotIt).setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        sheet.show()
+    }
+
+    private fun showInfoDialog(
+        context: Context,
+        @DrawableRes iconRes: Int,
+        @ColorRes iconTintRes: Int,
+        @ColorRes iconBgRes: Int,
+        title: String,
+        message: String
+    ) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
         val dialog = createStyledDialog(context, view)
 
@@ -238,9 +266,9 @@ object AppDialogs {
         val btnCancel = view.findViewById<TextView>(R.id.btnDialogCancel)
         val btnConfirm = view.findViewById<TextView>(R.id.btnDialogConfirm)
 
-        styleBadge(context, ivBadge, R.drawable.ic_info, R.color.info, R.color.info_soft)
-        tvTitle.text = "Privacy & Data"
-        tvMessage.text = "SpendSnap stores your transactions locally on your device. If you sign in with Google, your data syncs securely to your private Firebase account.\n\nCamera & Microphone are used only when you tap AI Scan or Voice Log. MFS Auto-Detect (if enabled) only reads financial alerts to log transactions and never shares personal messages."
+        styleBadge(context, ivBadge, iconRes, iconTintRes, iconBgRes)
+        tvTitle.text = title
+        tvMessage.text = message
 
         btnCancel.visibility = View.GONE
         btnConfirm.text = "Got it"
@@ -287,6 +315,7 @@ object AppDialogs {
         context: Context,
         currentBudget: Long,
         subtitle: String? = null,
+        onUseAutoIncome: (() -> Unit)? = null,
         onSave: (Long) -> Unit
     ) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_input, null)
@@ -306,6 +335,15 @@ object AppDialogs {
         etInput.setText(currentBudget.toString())
         etInput.setSelection(etInput.text.length)
 
+        view.findViewById<TextView>(R.id.chipAutoIncome).setOnClickListener {
+            UserManager.setAutoBudgetFromIncome(context, true)
+            dialog.dismiss()
+            if (onUseAutoIncome != null) {
+                onUseAutoIncome()
+            } else {
+                onSave(UserManager.getEffectiveMonthlyBudget(context))
+            }
+        }
         view.findViewById<TextView>(R.id.chip20k).setOnClickListener {
             etInput.setText("20000")
             etInput.setSelection(etInput.text.length)
@@ -323,6 +361,7 @@ object AppDialogs {
         btnSave.setOnClickListener {
             val amount = etInput.text.toString().trim().replace(",", "").toLongOrNull()
             if (amount != null && amount > 0) {
+                UserManager.setAutoBudgetFromIncome(context, false)
                 dialog.dismiss()
                 onSave(amount)
             } else {
@@ -396,6 +435,32 @@ object AppDialogs {
                 sheet.dismiss()
                 onRemovePhoto()
             }
+        }
+        sheet.show()
+    }
+
+    fun showPhotoCropDialog(
+        context: Context,
+        bitmap: android.graphics.Bitmap,
+        onSave: (android.graphics.Bitmap) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_photo_crop, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+        sheet.behavior.isDraggable = false
+
+        val cropView = view.findViewById<CircleCropView>(R.id.cropPhotoView)
+        cropView.clipToOutline = true
+        cropView.setImageBitmap(bitmap)
+
+        view.findViewById<View>(R.id.btnCropCancel).setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        view.findViewById<View>(R.id.btnCropSave).setOnClickListener {
+            HapticHelper.confirm(it)
+            val cropped = cropView.cropSquare(512) ?: bitmap
+            sheet.dismiss()
+            onSave(cropped)
         }
         sheet.show()
     }
@@ -608,51 +673,111 @@ object AppDialogs {
         onTxClick: (Transaction) -> Unit,
         onAddForDay: () -> Unit
     ) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_day_tx_sheet, null)
-        val sheet = createEdgeToEdgeSheet(context, view)
-
         val dayName = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(dayStartMillis))
         val dateText = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(dayStartMillis))
         val spent = transactions.filter { !it.isIncome }.sumOf { it.amount }
+        val totalText = if (spent > 0L) "Spent ${Format.taka(spent)}" else Format.taka(0)
+        val totalColorRes = if (spent > 0L) R.color.expense else R.color.text_secondary
 
-        view.findViewById<TextView>(R.id.tvDaySheetTitle).text = dayName
-        view.findViewById<TextView>(R.id.tvDaySheetDate).text = dateText
+        showTransactionListSheet(
+            context = context,
+            title = dayName,
+            subtitle = dateText,
+            totalText = totalText,
+            totalColorRes = totalColorRes,
+            emptyText = "No transactions on $dayName.",
+            addButtonText = "Add for $shortDayLabel",
+            transactions = transactions,
+            showDayInRows = false,
+            onTxClick = onTxClick,
+            onAddClick = onAddForDay
+        )
+    }
+
+    fun showTypeTransactionsSheet(
+        context: Context,
+        isIncome: Boolean,
+        monthLabel: String,
+        transactions: List<Transaction>,
+        onTxClick: (Transaction) -> Unit,
+        onAddClick: () -> Unit
+    ) {
+        val total = transactions.sumOf { it.amount }
+        val title = if (isIncome) "$monthLabel Income" else "$monthLabel Expenses"
+        val countLabel = if (transactions.size == 1) "1 entry" else "${transactions.size} entries"
+        val totalText = if (isIncome) "+${Format.taka(total)}" else "−${Format.taka(total)}"
+        val totalColorRes = if (isIncome) R.color.income else R.color.expense
+        val emptyText = if (isIncome) "No income logged in $monthLabel." else "No expenses logged in $monthLabel."
+        val addLabel = if (isIncome) "+ Add Income" else "See all in History"
+
+        showTransactionListSheet(
+            context = context,
+            title = title,
+            subtitle = countLabel,
+            totalText = totalText,
+            totalColorRes = totalColorRes,
+            emptyText = emptyText,
+            addButtonText = addLabel,
+            transactions = transactions,
+            showDayInRows = true,
+            onTxClick = onTxClick,
+            onAddClick = onAddClick
+        )
+    }
+
+    private fun showTransactionListSheet(
+        context: Context,
+        title: String,
+        subtitle: String,
+        totalText: String,
+        @ColorRes totalColorRes: Int,
+        emptyText: String,
+        addButtonText: String,
+        transactions: List<Transaction>,
+        showDayInRows: Boolean,
+        onTxClick: (Transaction) -> Unit,
+        onAddClick: () -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_day_tx_sheet, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        view.findViewById<TextView>(R.id.tvDaySheetTitle).text = title
+        view.findViewById<TextView>(R.id.tvDaySheetDate).text = subtitle
 
         val tvTotal = view.findViewById<TextView>(R.id.tvDaySheetTotal)
-        if (spent > 0L) {
-            tvTotal.text = "Spent ${Format.taka(spent)}"
-            tvTotal.setTextColor(ContextCompat.getColor(context, R.color.expense))
-        } else {
-            tvTotal.text = Format.taka(0)
-            tvTotal.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-        }
+        tvTotal.text = totalText
+        tvTotal.setTextColor(ContextCompat.getColor(context, totalColorRes))
 
         val rv = view.findViewById<RecyclerView>(R.id.rvDaySheetTransactions)
         val tvEmpty = view.findViewById<TextView>(R.id.tvDaySheetEmpty)
         if (transactions.isEmpty()) {
             rv.visibility = View.GONE
             tvEmpty.visibility = View.VISIBLE
-            tvEmpty.text = "No transactions on $dayName."
+            tvEmpty.text = emptyText
         } else {
             rv.visibility = View.VISIBLE
             tvEmpty.visibility = View.GONE
-            val dayAdapter = TransactionAdapter(
-                showDay = false,
+            val listAdapter = TransactionAdapter(
+                showDay = showDayInRows,
                 onClick = { tx ->
                     sheet.dismiss()
                     onTxClick(tx)
                 }
             )
             rv.layoutManager = LinearLayoutManager(context)
-            rv.adapter = dayAdapter
-            dayAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
+            rv.adapter = listAdapter
+            listAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
+            if (transactions.size > 5) {
+                val maxPx = (330 * context.resources.displayMetrics.density).toInt()
+                rv.layoutParams = rv.layoutParams.apply { height = maxPx }
+            }
         }
 
         val btnAdd = view.findViewById<TextView>(R.id.btnDaySheetAdd)
-        btnAdd.text = "Add for $shortDayLabel"
+        btnAdd.text = addButtonText
         btnAdd.setOnClickListener {
             sheet.dismiss()
-            onAddForDay()
+            onAddClick()
         }
 
         sheet.show()
@@ -876,10 +1001,41 @@ object AppDialogs {
         val sheet = createEdgeToEdgeSheet(context, view)
 
         val etSms = view.findViewById<EditText>(R.id.etSmsInput)
+        val btnPasteClip = view.findViewById<View>(R.id.btnSmsPasteClip)
         val tvAutoDetectHint = view.findViewById<TextView>(R.id.tvAutoDetectHint)
+        val layoutPreview = view.findViewById<View>(R.id.layoutSmsLivePreview)
+        val tvPreviewProvider = view.findViewById<TextView>(R.id.tvSmsPreviewProvider)
+        val tvPreviewMeta = view.findViewById<TextView>(R.id.tvSmsPreviewMeta)
+        val tvPreviewAmount = view.findViewById<TextView>(R.id.tvSmsPreviewAmount)
         val cbFee = view.findViewById<android.widget.CheckBox>(R.id.cbIncludeFee)
         val btnFill = view.findViewById<TextView>(R.id.btnSmsFillForm)
         val btnSave = view.findViewById<TextView>(R.id.btnSmsParseSave)
+
+        fun updateLivePreview() {
+            val raw = etSms.text.toString().trim()
+            val parsed = if (raw.length >= 6) MfsTransactionParser.parseLocal(raw) else null
+            if (parsed == null || parsed.amount <= 0L) {
+                layoutPreview.visibility = View.GONE
+                btnSave.text = "Parse & Save"
+                return
+            }
+            val includeFee = !parsed.isIncome && cbFee.isChecked
+            val total = if (includeFee) parsed.amount + parsed.fee else parsed.amount
+            val sign = if (parsed.isIncome) "+" else "−"
+
+            layoutPreview.visibility = View.VISIBLE
+            tvPreviewProvider.text = "${parsed.provider} · ${parsed.actionLabel}"
+            val metaParts = mutableListOf<String>()
+            if (includeFee && parsed.fee > 0L) metaParts.add("Includes ${Format.taka(parsed.fee)} fee")
+            if (!parsed.trxId.isNullOrBlank()) metaParts.add("TrxID ${parsed.trxId}")
+            tvPreviewMeta.text = metaParts.joinToString(" · ").ifEmpty { parsed.category.label }
+
+            tvPreviewAmount.text = "$sign${Format.taka(total)}"
+            tvPreviewAmount.setTextColor(
+                ContextCompat.getColor(context, if (parsed.isIncome) R.color.income else R.color.expense)
+            )
+            btnSave.text = "Save ${Format.taka(total)}"
+        }
 
         val autoDetectActive = UserManager.isMfsAutoDetectEnabled(context) &&
             MfsNotificationListenerService.isPermissionGranted(context)
@@ -892,10 +1048,30 @@ object AppDialogs {
             }
         }
 
+        btnPasteClip.setOnClickListener {
+            HapticHelper.tap(it)
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+            if (!clip.isNullOrBlank()) {
+                etSms.setText(clip)
+                etSms.setSelection(clip.length)
+            } else {
+                etSms.error = "Clipboard is empty"
+            }
+        }
+
+        etSms.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = updateLivePreview()
+        })
+        cbFee.setOnCheckedChangeListener { _, _ -> updateLivePreview() }
+
         if (!initialSms.isNullOrBlank()) {
             etSms.setText(initialSms)
             etSms.setSelection(initialSms.length)
         }
+        updateLivePreview()
 
         fun parseAndHandle(isSave: Boolean) {
             val raw = etSms.text.toString().trim()
@@ -937,17 +1113,12 @@ object AppDialogs {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_voice_listening, null)
         val sheet = createEdgeToEdgeSheet(context, view)
 
-        val tvLang = view.findViewById<TextView>(R.id.tvVoiceLangToggle)
+        val tvLangEn = view.findViewById<TextView>(R.id.tvVoiceLangEn)
+        val tvLangBn = view.findViewById<TextView>(R.id.tvVoiceLangBn)
+        val tvLangHint = view.findViewById<TextView>(R.id.tvVoiceLangHint)
         val tvStatus = view.findViewById<TextView>(R.id.tvVoiceStatus)
         val tvLiveText = view.findViewById<TextView>(R.id.tvVoiceLiveText)
-        val vPulse = view.findViewById<View>(R.id.vVoicePulse)
-        val bars = listOf(
-            view.findViewById<View>(R.id.barVoice1),
-            view.findViewById<View>(R.id.barVoice2),
-            view.findViewById<View>(R.id.barVoice3),
-            view.findViewById<View>(R.id.barVoice4),
-            view.findViewById<View>(R.id.barVoice5)
-        )
+        val voiceWaveView = view.findViewById<VoiceWaveView>(R.id.voiceWaveView)
         val btnCancel = view.findViewById<TextView>(R.id.btnVoiceCancel)
         val btnDone = view.findViewById<TextView>(R.id.btnVoiceDone)
 
@@ -955,6 +1126,35 @@ object AppDialogs {
         var latestTranscript = ""
         var delivered = false
         val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
+
+        fun applyLangUi() {
+            val activeBg = R.drawable.bg_tab_active
+            val onLime = ContextCompat.getColor(context, R.color.on_lime)
+            val secondary = ContextCompat.getColor(context, R.color.text_secondary)
+            if (useBangla) {
+                tvLangBn.setBackgroundResource(activeBg)
+                tvLangBn.setTextColor(onLime)
+                tvLangEn.background = null
+                tvLangEn.setTextColor(secondary)
+                tvLangHint.text = "বাংলায় বলুন · English-এর জন্য EN ট্যাপ করুন"
+                if (latestTranscript.isBlank()) {
+                    tvLiveText.text = "বলুন: \"চা ২০ টাকা, রিকশা ৪০\""
+                }
+            } else {
+                tvLangEn.setBackgroundResource(activeBg)
+                tvLangEn.setTextColor(onLime)
+                tvLangBn.background = null
+                tvLangBn.setTextColor(secondary)
+                tvLangHint.text = "Speak English or Banglish · Tap বাংলা for Bangla"
+                if (latestTranscript.isBlank()) {
+                    tvLiveText.text = "Try saying: \"Cha 20, Rickshaw 40\""
+                }
+            }
+            if (latestTranscript.isBlank()) {
+                tvLiveText.setTextColor(secondary)
+            }
+        }
+        applyLangUi()
 
         fun startListening() {
             val langTag = if (useBangla) "bn-BD" else "en-US"
@@ -991,13 +1191,8 @@ object AppDialogs {
             }
 
             override fun onRmsChanged(rmsdB: Float) {
-                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.4f)
-                vPulse.scaleX = 0.92f + level * 0.25f
-                vPulse.scaleY = 0.92f + level * 0.25f
-                val factors = floatArrayOf(0.55f, 0.85f, 1.15f, 0.85f, 0.55f)
-                bars.forEachIndexed { i, bar ->
-                    bar.scaleY = (0.4f + level * factors[i]).coerceIn(0.4f, 1.8f)
-                }
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.0f)
+                voiceWaveView.setRmsLevel(level)
             }
 
             override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -1045,19 +1240,22 @@ object AppDialogs {
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
         })
 
-        tvLang.setOnClickListener {
-            HapticHelper.tap(it)
-            useBangla = !useBangla
-            tvLang.text = if (useBangla) "বাংলা (BN)" else "English (EN)"
-            tvLiveText.text = if (useBangla) {
-                "বলুন: \"চা ২০ টাকা, রিকশা ৪০\""
-            } else {
-                "Say e.g. \"Cha 20, Rickshaw 40\" or \"Medicine 100\""
-            }
-            tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+        fun switchLanguage(bangla: Boolean) {
+            if (useBangla == bangla) return
+            useBangla = bangla
             latestTranscript = ""
+            applyLangUi()
             recognizer.cancel()
             startListening()
+        }
+
+        tvLangEn.setOnClickListener {
+            HapticHelper.tap(it)
+            switchLanguage(bangla = false)
+        }
+        tvLangBn.setOnClickListener {
+            HapticHelper.tap(it)
+            switchLanguage(bangla = true)
         }
 
         btnCancel.setOnClickListener {
@@ -1084,5 +1282,110 @@ object AppDialogs {
 
         sheet.show()
         startListening()
+    }
+
+    fun showAppUpdateSheet(
+        context: Context,
+        release: UpdateChecker.ReleaseInfo,
+        currentVersion: String
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_app_update, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val tvSubtitle = view.findViewById<TextView>(R.id.tvUpdateSubtitle)
+        val tvVersionPill = view.findViewById<TextView>(R.id.tvUpdateVersionPill)
+        val tvNotesHeader = view.findViewById<TextView>(R.id.tvUpdateNotesHeader)
+        val tvNotesBody = view.findViewById<TextView>(R.id.tvUpdateNotesBody)
+        val layoutActions = view.findViewById<View>(R.id.layoutUpdateActions)
+        val layoutProgress = view.findViewById<View>(R.id.layoutUpdateProgress)
+        val pbDownload = view.findViewById<android.widget.ProgressBar>(R.id.pbUpdateDownload)
+        val tvPct = view.findViewById<TextView>(R.id.tvUpdateProgressPct)
+        val tvBytes = view.findViewById<TextView>(R.id.tvUpdateProgressBytes)
+        val btnCancelDl = view.findViewById<View>(R.id.btnUpdateCancelDownload)
+        val btnLater = view.findViewById<View>(R.id.btnUpdateLater)
+        val btnNow = view.findViewById<View>(R.id.btnUpdateNow)
+        val btnSkip = view.findViewById<TextView>(R.id.btnUpdateSkip)
+
+        val curLabel = if (currentVersion.startsWith("v", ignoreCase = true)) currentVersion else "v$currentVersion"
+        tvVersionPill.text = "$curLabel → ${release.displayVersion}"
+        val sizeMb = if (release.apkSizeBytes > 0L) {
+            String.format(Locale.US, " · %.1f MB APK", release.apkSizeBytes / (1024f * 1024f))
+        } else {
+            ""
+        }
+        tvSubtitle.text = "From GitHub Release$sizeMb"
+        tvNotesHeader.text = "WHAT'S NEW IN ${release.displayVersion.uppercase(Locale.US)}"
+        tvNotesBody.text = release.notes.joinToString("\n") { "✓  $it" }
+        btnSkip.text = "Skip version ${release.displayVersion}"
+
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        btnLater.setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        btnSkip.setOnClickListener {
+            HapticHelper.tap(it)
+            UserManager.setSkippedUpdateVersion(context, release.tagName)
+            sheet.dismiss()
+        }
+        btnCancelDl.setOnClickListener {
+            HapticHelper.tap(it)
+            cancelled.set(true)
+            layoutProgress.visibility = View.GONE
+            layoutActions.visibility = View.VISIBLE
+        }
+        btnNow.setOnClickListener {
+            HapticHelper.confirm(it)
+            val apkUrl = release.apkUrl
+            if (apkUrl.isNullOrBlank()) {
+                sheet.dismiss()
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
+                return@setOnClickListener
+            }
+
+            cancelled.set(false)
+            layoutActions.visibility = View.GONE
+            layoutProgress.visibility = View.VISIBLE
+            pbDownload.progress = 0
+            tvPct.text = "0%"
+            tvBytes.text = "Starting download…"
+
+            UpdateChecker.downloadAndInstallApk(
+                context = context,
+                apkUrl = apkUrl,
+                cancelled = cancelled,
+                onProgress = { pct, dl, total ->
+                    if (!sheet.isShowing) return@downloadAndInstallApk
+                    pbDownload.progress = pct
+                    tvPct.text = "$pct%"
+                    val dlMb = dl / (1024f * 1024f)
+                    tvBytes.text = if (total > 0L) {
+                        val totMb = total / (1024f * 1024f)
+                        String.format(Locale.US, "%.1f MB / %.1f MB", dlMb, totMb)
+                    } else {
+                        String.format(Locale.US, "%.1f MB downloaded", dlMb)
+                    }
+                },
+                onReadyToInstall = { installIntent ->
+                    if (sheet.isShowing) sheet.dismiss()
+                    try {
+                        context.startActivity(installIntent)
+                    } catch (_: Exception) {
+                        context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
+                    }
+                },
+                onError = { msg ->
+                    if (!sheet.isShowing) return@downloadAndInstallApk
+                    layoutProgress.visibility = View.GONE
+                    layoutActions.visibility = View.VISIBLE
+                    tvSubtitle.text = msg
+                    tvSubtitle.setTextColor(ContextCompat.getColor(context, R.color.expense))
+                }
+            )
+        }
+
+        sheet.setOnDismissListener { cancelled.set(true) }
+        sheet.show()
     }
 }

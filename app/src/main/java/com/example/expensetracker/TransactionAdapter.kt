@@ -62,7 +62,11 @@ class TransactionAdapter(
             text.text = item.text
             summary.text = item.summary
             summary.visibility = if (item.summary.isEmpty()) android.view.View.GONE else android.view.View.VISIBLE
-            chevron.text = if (item.expanded) "▴" else "▾"
+            chevron.text = "▾"
+            val targetRot = if (item.expanded) 180f else 0f
+            if (chevron.rotation != targetRot) {
+                chevron.animate().rotation(targetRot).setDuration(200).start()
+            }
             itemView.setOnClickListener {
                 HapticHelper.tap(it)
                 onHeaderClick?.invoke(item.text)

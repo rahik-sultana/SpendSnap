@@ -54,7 +54,14 @@ class HistoryFragment : Fragment() {
             }
         )
         rvHistory.layoutManager = LinearLayoutManager(requireContext())
+        rvHistory.itemAnimator = androidx.recyclerview.widget.DefaultItemAnimator().apply {
+            addDuration = 220
+            removeDuration = 180
+            moveDuration = 220
+            changeDuration = 180
+        }
         rvHistory.adapter = adapter
+        (activity as? MainActivity)?.attachNavAutoHide(rvHistory)
 
         val chipAll = view.findViewById<TextView>(R.id.chipAll)
         val chipExpense = view.findViewById<TextView>(R.id.chipExpense)
@@ -214,8 +221,6 @@ class HistoryFragment : Fragment() {
                 dayList.forEach { grouped.add(TransactionListItem.Row(it)) }
             }
         }
-        adapter.submitList(grouped) {
-            adapter.notifyDataSetChanged()
-        }
+        adapter.submitList(grouped)
     }
 }

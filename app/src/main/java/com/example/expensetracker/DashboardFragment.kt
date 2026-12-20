@@ -34,14 +34,12 @@ class DashboardFragment : Fragment() {
 
     private lateinit var recentAdapter: TransactionAdapter
 
-    private var pendingCaptureUri: Uri? = null
-
     private val snapCameraLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = pendingCaptureUri
-        if (success && uri != null && isAdded) {
-            val bitmap = SnapImageUtils.decodeBitmap(requireContext(), uri)
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uriStr = result.data?.getStringExtra(SnapCameraActivity.EXTRA_CAPTURED_URI)
+        if (result.resultCode == Activity.RESULT_OK && !uriStr.isNullOrEmpty() && isAdded) {
+            val bitmap = SnapImageUtils.decodeBitmap(requireContext(), Uri.parse(uriStr))
             if (bitmap != null) handleSnapBitmap(bitmap)
             else AppFeedback.show(requireActivity(), "Could not read captured photo", AppFeedback.Tone.ERROR)
         }
@@ -106,12 +104,31 @@ class DashboardFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.applySystemBarInsets()
+        (activity as? MainActivity)?.attachNavAutoHide(view)
 
         bindQuickActions(view)
         applyPremiumShadows(view)
         view.findViewById<View>(R.id.tvHeaderInsight).setOnClickListener {
             HapticHelper.tap(it)
             (activity as? MainActivity)?.openTab(2)
+        }
+        view.findViewById<View>(R.id.btnHomeQuickGuide).setOnClickListener {
+            HapticHelper.tap(it)
+            UserManager.markQuickGuideSeen(requireContext())
+            AppDialogs.showQuickGuideDialog(requireContext())
+        }
+        if (!UserManager.hasSeenQuickGuide(requireContext())) {
+            UserManager.markQuickGuideSeen(requireContext())
+            view.post {
+                if (isAdded) {
+                    (activity as? MainActivity)?.showBanner(
+                        tone = MainActivity.BannerTone.INFO,
+                        title = "New to SpendSnap?",
+                        message = "Tap for a quick tour: Snap, Speak & Auto-SMS",
+                        onClick = { AppDialogs.showQuickGuideDialog(requireContext()) }
+                    )
+                }
+            }
         }
 
         recentAdapter = TransactionAdapter(
@@ -171,6 +188,22 @@ class DashboardFragment : Fragment() {
         }
     }
 
+    private var lastDisplayedBalance: Long? = null
+    private var lastAnimatedWeekSignature: String? = null
+    private var weekOffset = 0
+
+    private fun attachPressBounce(target: View) {
+        target.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN ->
+                    v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(90).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
+    }
+
     private val repoChangeListener: () -> Unit = {
         if (isAdded) view?.let { refreshData(it) }
     }
@@ -214,7 +247,29 @@ class DashboardFragment : Fragment() {
             .filter { it.isNotBlank() }
             .take(2)
             .joinToString("") { it.first().uppercase() }
-        view.findViewById<TextView>(R.id.tvHeaderAvatar).text = initials.ifEmpty { "ET" }
+        val tvAvatar = view.findViewById<TextView>(R.id.tvHeaderAvatar)
+        val ivAvatar = view.findViewById<android.widget.ImageView>(R.id.ivHeaderAvatar)
+        val layoutAvatar = view.findViewById<View>(R.id.layoutHeaderAvatar)
+        ivAvatar.clipToOutline = true
+        tvAvatar.text = initials.ifEmpty { "SS" }
+
+        val photoUri = UserManager.getProfileImageUri(requireContext())
+        var photoLoaded = false
+        if (!photoUri.isNullOrEmpty()) {
+            try {
+                ivAvatar.setImageURI(null)
+                ivAvatar.setImageURI(Uri.parse(photoUri))
+                photoLoaded = ivAvatar.drawable != null
+            } catch (_: Exception) {
+            }
+        }
+        ivAvatar.visibility = if (photoLoaded) View.VISIBLE else View.GONE
+        tvAvatar.visibility = if (photoLoaded) View.GONE else View.VISIBLE
+
+        layoutAvatar.setOnClickListener {
+            HapticHelper.tap(it)
+            (activity as? MainActivity)?.openTab(3)
+        }
 
         view.findViewById<TextView>(R.id.tvHeaderInsight).text = buildSmartInsight(all, now, hour)
     }
@@ -261,8 +316,8 @@ class DashboardFragment : Fragment() {
             }
         }
 
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
-        val budgetUsedPct = ((monthExpense * 100) / budget).toInt()
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext(), all)
+        val budgetUsedPct = UserManager.resolveBudgetUsagePct(monthExpense, budget)
         val remainingBudget = (budget - monthExpense).coerceAtLeast(0L)
         val dailySafe = (remainingBudget / daysLeft).coerceAtLeast(0L)
         val topTodayCategory = todayCategories.maxByOrNull { it.value }?.key
@@ -312,12 +367,30 @@ class DashboardFragment : Fragment() {
         val expense = monthTx.filter { !it.isIncome }.sumOf { it.amount }
         val balance = income - expense
 
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
-        val usedPct = ((expense * 100) / budget).toInt()
-        view.findViewById<TextView>(R.id.tvHeroBudgetPill).text = "$usedPct% budget"
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext(), all)
+        val usedPct = UserManager.resolveBudgetUsagePct(expense, budget)
+        view.findViewById<TextView>(R.id.tvHeroBudgetPill).text =
+            if (budget > 0L) "$usedPct% budget" else "No income"
 
-        val balanceText = if (balance < 0) "− ${Format.taka(abs(balance))}" else Format.taka(balance)
-        view.findViewById<TextView>(R.id.tvTotalBalance).text = limeCurrency(balanceText)
+        val tvBalance = view.findViewById<TextView>(R.id.tvTotalBalance)
+        val prevBalance = lastDisplayedBalance
+        if (prevBalance != null && prevBalance == balance) {
+            val balanceText = if (balance < 0) "− ${Format.taka(abs(balance))}" else Format.taka(balance)
+            tvBalance.text = limeCurrency(balanceText)
+        } else {
+            val startVal = prevBalance ?: 0L
+            lastDisplayedBalance = balance
+            android.animation.ValueAnimator.ofFloat(startVal.toFloat(), balance.toFloat()).apply {
+                duration = 350L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val v = (anim.animatedValue as Float).toLong()
+                    val text = if (v < 0) "− ${Format.taka(abs(v))}" else Format.taka(v)
+                    tvBalance.text = limeCurrency(text)
+                }
+                start()
+            }
+        }
         view.findViewById<TextView>(R.id.tvTotalIncome).text = Format.taka(income)
         view.findViewById<TextView>(R.id.tvTotalExpense).text = Format.taka(expense)
     }
@@ -340,7 +413,7 @@ class DashboardFragment : Fragment() {
         val now = Calendar.getInstance()
         val daysSinceSat = (now.get(Calendar.DAY_OF_WEEK) - Calendar.SATURDAY + 7) % 7
         val startOfWeek = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -daysSinceSat)
+            add(Calendar.DAY_OF_YEAR, -daysSinceSat + weekOffset * 7)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
@@ -350,6 +423,38 @@ class DashboardFragment : Fragment() {
         val dayMs = 24L * 60 * 60 * 1000
         val weekEndMs = weekStartMs + 7 * dayMs
 
+        val endCal = Calendar.getInstance().apply { timeInMillis = weekEndMs - dayMs }
+        val dayNumFmt = java.text.SimpleDateFormat("d", java.util.Locale.getDefault())
+        val monthFmt = java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault())
+        val dateRangeText = if (startOfWeek.get(Calendar.MONTH) == endCal.get(Calendar.MONTH)) {
+            "${dayNumFmt.format(startOfWeek.time)}–${dayNumFmt.format(endCal.time)} ${monthFmt.format(endCal.time)}"
+        } else {
+            "${dayNumFmt.format(startOfWeek.time)} ${monthFmt.format(startOfWeek.time)}–${dayNumFmt.format(endCal.time)} ${monthFmt.format(endCal.time)}"
+        }
+
+        view.findViewById<TextView>(R.id.tvWeekTitle).text = when (weekOffset) {
+            0 -> "This week"
+            -1 -> "Last week"
+            else -> "${-weekOffset}w ago"
+        }
+        view.findViewById<TextView>(R.id.tvWeekDateRange).text = dateRangeText
+
+        val btnPrev = view.findViewById<View>(R.id.btnWeekPrev)
+        val btnNext = view.findViewById<View>(R.id.btnWeekNext)
+        btnNext.isEnabled = weekOffset < 0
+        btnNext.alpha = if (weekOffset < 0) 1f else 0.35f
+        btnPrev.setOnClickListener {
+            HapticHelper.tap(it)
+            weekOffset--
+            buildWeekChart(view, TransactionRepository.getAll(requireContext()))
+        }
+        btnNext.setOnClickListener {
+            if (weekOffset >= 0) return@setOnClickListener
+            HapticHelper.tap(it)
+            weekOffset++
+            buildWeekChart(view, TransactionRepository.getAll(requireContext()))
+        }
+
         val values = LongArray(7)
         all.filter { !it.isIncome && it.timeMillis in weekStartMs until weekEndMs }.forEach { tx ->
             val dayIndex = ((tx.timeMillis - weekStartMs) / dayMs).toInt().coerceIn(0, 6)
@@ -357,6 +462,10 @@ class DashboardFragment : Fragment() {
         }
 
         val labels = arrayOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+        val dayDates = Array(7) { idx ->
+            dayNumFmt.format(java.util.Date(weekStartMs + idx * dayMs))
+        }
+        val dayFullFmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
         val totalWeek = values.sum()
         val maxValue = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
 
@@ -367,18 +476,23 @@ class DashboardFragment : Fragment() {
         val maxHeight = 96 * density
         val minBarHeight = (7 * density).toInt()
         val barGap = (5 * density).toInt()
-        var selectedBarIndex: Int? = daysSinceSat
+        var selectedBarIndex: Int? = if (weekOffset == 0) daysSinceSat else null
 
         fun updateHeader() {
             val sel = selectedBarIndex
             if (sel != null) {
-                tvWeekTotal.text = "${labels[sel]} · ${Format.taka(values[sel])}"
+                val dateStr = dayFullFmt.format(java.util.Date(weekStartMs + sel * dayMs))
+                tvWeekTotal.text = "${labels[sel]}, $dateStr · ${Format.taka(values[sel])}"
                 tvWeekTotal.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_text))
             } else {
-                tvWeekTotal.text = "Week · ${Format.taka(totalWeek)}"
+                tvWeekTotal.text = "Total · ${Format.taka(totalWeek)}"
                 tvWeekTotal.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
             }
         }
+
+        val weekSig = "$weekOffset:${values.joinToString(",")}"
+        val shouldAnimateBars = lastAnimatedWeekSignature != weekSig
+        lastAnimatedWeekSignature = weekSig
 
         fun renderBars() {
             updateHeader()
@@ -440,6 +554,16 @@ class DashboardFragment : Fragment() {
                         background = barDrawable
                         alpha = if (selectedBarIndex == null || isSelected) 1f else 0.78f
                         contentDescription = "${labels[index]}: ${Format.taka(value)}"
+                        if (shouldAnimateBars) {
+                            pivotY = barHeight.toFloat()
+                            scaleY = 0f
+                            animate()
+                                .scaleY(1f)
+                                .setStartDelay(index * 28L)
+                                .setDuration(300L)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                                .start()
+                        }
                     }
                     column.addView(bar)
                 } else {
@@ -458,9 +582,10 @@ class DashboardFragment : Fragment() {
                         marginEnd = (3 * density).toInt()
                     }
                     gravity = Gravity.CENTER
-                    text = labels[index]
-                    textSize = 11f
-                    setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
+                    text = "${labels[index]}\n${dayDates[index]}"
+                    textSize = 10.5f
+                    setLineSpacing(0f, 1.05f)
+                    setPadding(0, (3 * density).toInt(), 0, (3 * density).toInt())
                     if (isSelected) {
                         val pillBg = android.graphics.drawable.GradientDrawable().apply {
                             setColor(ContextCompat.getColor(requireContext(), R.color.bg_card))
@@ -489,19 +614,47 @@ class DashboardFragment : Fragment() {
     // ---- Quick actions --------------------------------------------------------------------
 
     private fun bindQuickActions(view: View) {
+        fun openTypeSheet(isIncome: Boolean) {
+            val now = Calendar.getInstance()
+            val m = now.get(Calendar.MONTH)
+            val y = now.get(Calendar.YEAR)
+            val monthName = java.text.SimpleDateFormat("MMMM", java.util.Locale.getDefault()).format(now.time)
+            val list = TransactionRepository.getAll(requireContext())
+                .filter { tx ->
+                    val cal = Calendar.getInstance().apply { timeInMillis = tx.timeMillis }
+                    tx.isIncome == isIncome && cal.get(Calendar.MONTH) == m && cal.get(Calendar.YEAR) == y
+                }
+                .sortedByDescending { it.timeMillis }
+
+            AppDialogs.showTypeTransactionsSheet(
+                context = requireContext(),
+                isIncome = isIncome,
+                monthLabel = monthName,
+                transactions = list,
+                onTxClick = { tx -> showTransactionActions(view, tx) },
+                onAddClick = {
+                    if (isIncome) {
+                        startActivity(
+                            Intent(requireContext(), AddExpenseActivity::class.java)
+                                .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, "INCOME")
+                        )
+                    } else {
+                        openHistory()
+                    }
+                }
+            )
+        }
+
         view.findViewById<View>(R.id.chipIncome).setOnClickListener {
             HapticHelper.tap(it)
-            startActivity(
-                Intent(requireContext(), AddExpenseActivity::class.java)
-                    .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, "INCOME")
-            )
+            openTypeSheet(isIncome = true)
         }
         view.findViewById<View>(R.id.chipExpenses).setOnClickListener {
             HapticHelper.tap(it)
-            startActivity(
-                Intent(requireContext(), AddExpenseActivity::class.java)
-                    .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, "EXPENSE")
-            )
+            openTypeSheet(isIncome = false)
+        }
+        listOf(R.id.btnQuickAdd, R.id.btnQuickAiScan, R.id.btnQuickVoice, R.id.btnQuickSms).forEach { id ->
+            attachPressBounce(view.findViewById(id))
         }
         view.findViewById<View>(R.id.btnQuickAdd).setOnClickListener {
             HapticHelper.tap(it)
@@ -518,13 +671,26 @@ class DashboardFragment : Fragment() {
 
         view.findViewById<View>(R.id.tvHeroBudgetPill).setOnClickListener {
             HapticHelper.tap(it)
-            val budget = UserManager.getMonthlyBudget(requireContext())
+            val budget = UserManager.getEffectiveMonthlyBudget(requireContext())
             val spent = currentMonthExpenses()
-            val pct = if (budget > 0) ((spent * 100) / budget).toInt() else 0
+            val pct = UserManager.resolveBudgetUsagePct(spent, budget)
+            val sub = if (budget > 0L) {
+                "Spent ${Format.taka(spent)} of ${Format.taka(budget)} ($pct%)"
+            } else {
+                "Auto budget uses your monthly income"
+            }
             AppDialogs.showBudgetDialog(
                 context = requireContext(),
-                currentBudget = budget,
-                subtitle = "Spent ${Format.taka(spent)} of ${Format.taka(budget)} ($pct%)"
+                currentBudget = if (budget > 0L) budget else UserManager.getMonthlyBudget(requireContext()),
+                subtitle = sub,
+                onUseAutoIncome = {
+                    refreshData(view)
+                    AppFeedback.show(
+                        requireActivity(),
+                        "Budget set to Auto (Monthly Income)",
+                        AppFeedback.Tone.SUCCESS
+                    )
+                }
             ) { newBudget ->
                 UserManager.saveMonthlyBudget(requireContext(), newBudget)
                 CloudSyncManager.saveProfile(UserManager.getUserName(requireContext()), newBudget)
@@ -653,9 +819,7 @@ class DashboardFragment : Fragment() {
     }
 
     private fun launchSnapCamera() {
-        val uri = SnapImageUtils.createCaptureUri(requireContext())
-        pendingCaptureUri = uri
-        snapCameraLauncher.launch(uri)
+        snapCameraLauncher.launch(Intent(requireContext(), SnapCameraActivity::class.java))
     }
 
     private fun decodeUriBitmap(uri: Uri): Bitmap? {

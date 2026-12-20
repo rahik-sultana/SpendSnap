@@ -71,14 +71,12 @@ class AddExpenseActivity : AppCompatActivity() {
         }
     }
 
-    private var pendingCaptureUri: Uri? = null
-
     private val snapCameraLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = pendingCaptureUri
-        if (success && uri != null) {
-            val bitmap = SnapImageUtils.decodeBitmap(this, uri)
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uriStr = result.data?.getStringExtra(SnapCameraActivity.EXTRA_CAPTURED_URI)
+        if (result.resultCode == Activity.RESULT_OK && !uriStr.isNullOrEmpty()) {
+            val bitmap = SnapImageUtils.decodeBitmap(this, Uri.parse(uriStr))
             if (bitmap != null) onSnapBitmapReady?.invoke(bitmap)
             else Toast.makeText(this, "Could not read captured photo", Toast.LENGTH_SHORT).show()
         }
@@ -108,9 +106,7 @@ class AddExpenseActivity : AppCompatActivity() {
     }
 
     private fun launchSnapCamera() {
-        val uri = SnapImageUtils.createCaptureUri(this)
-        pendingCaptureUri = uri
-        snapCameraLauncher.launch(uri)
+        snapCameraLauncher.launch(Intent(this, SnapCameraActivity::class.java))
     }
 
     private val incomeSources = listOf(
@@ -124,9 +120,24 @@ class AddExpenseActivity : AppCompatActivity() {
         IncomeSource("Other", R.drawable.ic_cat_other, R.color.text_secondary)
     )
 
+    override fun finish() {
+        super.finish()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, R.anim.slide_out_down)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_up, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, R.anim.slide_out_down)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_up, 0)
+        }
         setContentView(R.layout.activity_add_expense)
         findViewById<View>(R.id.addExpenseRoot).applySystemBarInsets()
 
