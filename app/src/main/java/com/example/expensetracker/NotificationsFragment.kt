@@ -28,6 +28,7 @@ class NotificationsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.applySystemBarInsets()
+        (activity as? MainActivity)?.attachNavAutoHide(view)
 
         val tabWeek = view.findViewById<TextView>(R.id.tabWeek)
         val tabMonth = view.findViewById<TextView>(R.id.tabMonth)

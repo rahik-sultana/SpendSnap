@@ -106,6 +106,7 @@ class DashboardFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.applySystemBarInsets()
+        (activity as? MainActivity)?.attachNavAutoHide(view)
 
         bindQuickActions(view)
         applyPremiumShadows(view)

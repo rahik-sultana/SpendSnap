@@ -61,6 +61,7 @@ class HistoryFragment : Fragment() {
             changeDuration = 180
         }
         rvHistory.adapter = adapter
+        (activity as? MainActivity)?.attachNavAutoHide(rvHistory)
 
         val chipAll = view.findViewById<TextView>(R.id.chipAll)
         val chipExpense = view.findViewById<TextView>(R.id.chipExpense)

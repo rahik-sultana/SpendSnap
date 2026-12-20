@@ -158,6 +158,7 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.applySystemBarInsets()
+        (activity as? MainActivity)?.attachNavAutoHide(view)
 
         ivProfileImage = view.findViewById(R.id.ivProfileImage)
         tvProfileInitials = view.findViewById(R.id.tvProfileInitials)

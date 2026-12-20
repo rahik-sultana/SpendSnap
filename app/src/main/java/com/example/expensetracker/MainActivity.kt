@@ -113,6 +113,7 @@ class MainActivity : AppCompatActivity() {
 
         viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
+                setNavVisible(true)
                 if (bottomNav.selectedIndex != position) {
                     bottomNav.select(position, animate = true, notify = false)
                     HapticHelper.tap(bottomNav)
@@ -154,8 +155,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var isNavVisible = true
+
+    fun setNavVisible(visible: Boolean) {
+        if (!::bottomNav.isInitialized || isNavVisible == visible) return
+        isNavVisible = visible
+        val hideOffset = (bottomNav.height.takeIf { it > 0 } ?: 120) + (40f * resources.displayMetrics.density)
+        bottomNav.animate().cancel()
+        bottomNav.animate()
+            .translationY(if (visible) 0f else hideOffset)
+            .alpha(if (visible) 1f else 0f)
+            .setDuration(200L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
+    fun attachNavAutoHide(scrollTarget: View) {
+        if (scrollTarget is androidx.recyclerview.widget.RecyclerView) {
+            scrollTarget.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                    if (dy > 12) setNavVisible(false)
+                    else if (dy < -12 || !rv.canScrollVertically(-1)) setNavVisible(true)
+                }
+            })
+        } else {
+            scrollTarget.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                val dy = scrollY - oldScrollY
+                if (dy > 12) setNavVisible(false)
+                else if (dy < -12 || scrollY <= 0) setNavVisible(true)
+            }
+        }
+    }
+
     /** Lets a fragment (for example Dashboard quick actions) switch tabs. */
     fun openTab(index: Int) {
+        setNavVisible(true)
         bottomNav.select(index, animate = true, notify = false)
         viewPager.setCurrentItem(index, true)
     }
