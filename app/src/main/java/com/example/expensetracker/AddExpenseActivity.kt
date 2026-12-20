@@ -71,14 +71,12 @@ class AddExpenseActivity : AppCompatActivity() {
         }
     }
 
-    private var pendingCaptureUri: Uri? = null
-
     private val snapCameraLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = pendingCaptureUri
-        if (success && uri != null) {
-            val bitmap = SnapImageUtils.decodeBitmap(this, uri)
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uriStr = result.data?.getStringExtra(SnapCameraActivity.EXTRA_CAPTURED_URI)
+        if (result.resultCode == Activity.RESULT_OK && !uriStr.isNullOrEmpty()) {
+            val bitmap = SnapImageUtils.decodeBitmap(this, Uri.parse(uriStr))
             if (bitmap != null) onSnapBitmapReady?.invoke(bitmap)
             else Toast.makeText(this, "Could not read captured photo", Toast.LENGTH_SHORT).show()
         }
@@ -108,9 +106,7 @@ class AddExpenseActivity : AppCompatActivity() {
     }
 
     private fun launchSnapCamera() {
-        val uri = SnapImageUtils.createCaptureUri(this)
-        pendingCaptureUri = uri
-        snapCameraLauncher.launch(uri)
+        snapCameraLauncher.launch(Intent(this, SnapCameraActivity::class.java))
     }
 
     private val incomeSources = listOf(

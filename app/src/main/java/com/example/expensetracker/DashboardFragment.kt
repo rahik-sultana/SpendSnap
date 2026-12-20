@@ -34,14 +34,12 @@ class DashboardFragment : Fragment() {
 
     private lateinit var recentAdapter: TransactionAdapter
 
-    private var pendingCaptureUri: Uri? = null
-
     private val snapCameraLauncher = registerForActivityResult(
-        ActivityResultContracts.TakePicture()
-    ) { success ->
-        val uri = pendingCaptureUri
-        if (success && uri != null && isAdded) {
-            val bitmap = SnapImageUtils.decodeBitmap(requireContext(), uri)
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uriStr = result.data?.getStringExtra(SnapCameraActivity.EXTRA_CAPTURED_URI)
+        if (result.resultCode == Activity.RESULT_OK && !uriStr.isNullOrEmpty() && isAdded) {
+            val bitmap = SnapImageUtils.decodeBitmap(requireContext(), Uri.parse(uriStr))
             if (bitmap != null) handleSnapBitmap(bitmap)
             else AppFeedback.show(requireActivity(), "Could not read captured photo", AppFeedback.Tone.ERROR)
         }
@@ -782,9 +780,7 @@ class DashboardFragment : Fragment() {
     }
 
     private fun launchSnapCamera() {
-        val uri = SnapImageUtils.createCaptureUri(requireContext())
-        pendingCaptureUri = uri
-        snapCameraLauncher.launch(uri)
+        snapCameraLauncher.launch(Intent(requireContext(), SnapCameraActivity::class.java))
     }
 
     private fun decodeUriBitmap(uri: Uri): Bitmap? {

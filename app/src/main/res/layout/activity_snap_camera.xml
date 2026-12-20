@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/snapCameraRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0B120F">
+
+    <androidx.camera.view.PreviewView
+        android:id="@+id/cameraPreviewView"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <com.example.expensetracker.ScanOverlayView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
+
+    <!-- Top Chrome -->
+    <LinearLayout
+        android:id="@+id/layoutCameraTopBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="18dp"
+        android:paddingTop="14dp">
+
+        <ImageView
+            android:id="@+id/btnCameraClose"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_tab_inactive"
+            android:backgroundTint="#CC131D19"
+            android:clickable="true"
+            android:contentDescription="Close camera"
+            android:focusable="true"
+            android:padding="11dp"
+            android:src="@drawable/ic_close"
+            app:tint="#F2F7F2" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="@font/plus_jakarta_semibold"
+            android:gravity="center"
+            android:text="Snap Receipt or Item"
+            android:textColor="#F2F7F2"
+            android:textSize="15.5sp" />
+
+        <TextView
+            android:id="@+id/btnCameraFlash"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_tab_inactive"
+            android:backgroundTint="#CC131D19"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="@font/plus_jakarta_bold"
+            android:gravity="center"
+            android:paddingHorizontal="12dp"
+            android:text="Flash Off"
+            android:textColor="#A3E635"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Bottom Controls -->
+    <LinearLayout
+        android:id="@+id/layoutCameraBottomBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingBottom="32dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="20dp"
+            android:background="@drawable/bg_tab_inactive"
+            android:backgroundTint="#CC131D19"
+            android:fontFamily="@font/plus_jakarta_medium"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp"
+            android:text="Point at receipt or item · AI reads price &amp; title"
+            android:textColor="#F2F7F2"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <FrameLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1">
+
+                <ImageView
+                    android:id="@+id/btnCameraGallery"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="start|center_vertical"
+                    android:background="@drawable/bg_tab_inactive"
+                    android:backgroundTint="#CC131D19"
+                    android:clickable="true"
+                    android:contentDescription="Choose from gallery"
+                    android:focusable="true"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_gallery"
+                    app:tint="#F2F7F2" />
+            </FrameLayout>
+
+            <!-- Lime Shutter Ring -->
+            <FrameLayout
+                android:id="@+id/btnCameraShutter"
+                android:layout_width="78dp"
+                android:layout_height="78dp"
+                android:background="@drawable/bg_badge_circle"
+                android:backgroundTint="#33A3E635"
+                android:clickable="true"
+                android:contentDescription="Capture photo"
+                android:focusable="true"
+                android:padding="7dp">
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_badge_circle"
+                    android:backgroundTint="#A3E635" />
+            </FrameLayout>
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
