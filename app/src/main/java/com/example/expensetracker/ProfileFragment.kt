@@ -54,14 +54,32 @@ class ProfileFragment : Fragment() {
     private var pendingMfsEnable = false
     private var ignoreMfsSwitchChange = false
 
+    private fun saveCroppedAvatar(bitmap: Bitmap) {
+        val file = File(requireContext().filesDir, "profile_avatar.jpg")
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+        }
+        val uriString = Uri.fromFile(file).toString()
+        UserManager.saveProfileImageUri(requireContext(), uriString)
+        updateProfileAvatar(uriString)
+        AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+    }
+
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         if (uri != null && isAdded) {
-            val savedUri = persistPickedImage(uri) ?: uri.toString()
-            UserManager.saveProfileImageUri(requireContext(), savedUri)
-            updateProfileAvatar(savedUri)
-            AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+            val decoded = SnapImageUtils.decodeBitmap(requireContext(), uri)
+            if (decoded != null) {
+                AppDialogs.showPhotoCropDialog(requireContext(), decoded) { cropped ->
+                    if (isAdded) saveCroppedAvatar(cropped)
+                }
+            } else {
+                val savedUri = persistPickedImage(uri) ?: uri.toString()
+                UserManager.saveProfileImageUri(requireContext(), savedUri)
+                updateProfileAvatar(savedUri)
+                AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+            }
         }
     }
 
@@ -69,14 +87,9 @@ class ProfileFragment : Fragment() {
         ActivityResultContracts.TakePicturePreview()
     ) { bitmap: Bitmap? ->
         if (bitmap != null && isAdded) {
-            val file = File(requireContext().filesDir, "profile_avatar.jpg")
-            FileOutputStream(file).use { out ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            AppDialogs.showPhotoCropDialog(requireContext(), bitmap) { cropped ->
+                if (isAdded) saveCroppedAvatar(cropped)
             }
-            val uriString = Uri.fromFile(file).toString()
-            UserManager.saveProfileImageUri(requireContext(), uriString)
-            updateProfileAvatar(uriString)
-            AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
         }
     }
 

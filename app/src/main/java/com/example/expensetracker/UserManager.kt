@@ -23,6 +23,7 @@ object UserManager {
     private const val KEY_MFS_AUTO_DETECT = "mfs_auto_detect_enabled"
     private const val KEY_PROCESSED_TRX_IDS = "processed_trx_ids"
     private const val KEY_BUDGET_ALERT_MONTH = "budget_alert_month"
+    private const val KEY_HAS_SEEN_QUICK_GUIDE = "has_seen_quick_guide"
     private const val DEFAULT_MONTHLY_BUDGET = 30_000L
 
     private fun getPrefs(context: Context): SharedPreferences {
@@ -206,6 +207,14 @@ object UserManager {
 
     fun setLastBudgetAlertMonth(context: Context, monthKey: String) {
         getPrefs(context).edit().putString(KEY_BUDGET_ALERT_MONTH, monthKey).apply()
+    }
+
+    fun hasSeenQuickGuide(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_HAS_SEEN_QUICK_GUIDE, false)
+    }
+
+    fun markQuickGuideSeen(context: Context) {
+        getPrefs(context).edit().putBoolean(KEY_HAS_SEEN_QUICK_GUIDE, true).apply()
     }
 
     /**

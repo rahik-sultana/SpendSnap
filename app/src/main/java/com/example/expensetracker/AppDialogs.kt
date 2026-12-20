@@ -443,6 +443,32 @@ object AppDialogs {
         sheet.show()
     }
 
+    fun showPhotoCropDialog(
+        context: Context,
+        bitmap: android.graphics.Bitmap,
+        onSave: (android.graphics.Bitmap) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_photo_crop, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+        sheet.behavior.isDraggable = false
+
+        val cropView = view.findViewById<CircleCropView>(R.id.cropPhotoView)
+        cropView.clipToOutline = true
+        cropView.setImageBitmap(bitmap)
+
+        view.findViewById<View>(R.id.btnCropCancel).setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        view.findViewById<View>(R.id.btnCropSave).setOnClickListener {
+            HapticHelper.confirm(it)
+            val cropped = cropView.cropSquare(512) ?: bitmap
+            sheet.dismiss()
+            onSave(cropped)
+        }
+        sheet.show()
+    }
+
     fun showExportFormatSheet(
         context: Context,
         onExportPdf: () -> Unit,

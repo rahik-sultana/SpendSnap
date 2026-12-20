@@ -113,6 +113,24 @@ class DashboardFragment : Fragment() {
             HapticHelper.tap(it)
             (activity as? MainActivity)?.openTab(2)
         }
+        view.findViewById<View>(R.id.btnHomeQuickGuide).setOnClickListener {
+            HapticHelper.tap(it)
+            UserManager.markQuickGuideSeen(requireContext())
+            AppDialogs.showQuickGuideDialog(requireContext())
+        }
+        if (!UserManager.hasSeenQuickGuide(requireContext())) {
+            UserManager.markQuickGuideSeen(requireContext())
+            view.post {
+                if (isAdded) {
+                    (activity as? MainActivity)?.showBanner(
+                        tone = MainActivity.BannerTone.INFO,
+                        title = "New to SpendSnap?",
+                        message = "Tap for a quick tour: Snap, Speak & Auto-SMS",
+                        onClick = { AppDialogs.showQuickGuideDialog(requireContext()) }
+                    )
+                }
+            }
+        }
 
         recentAdapter = TransactionAdapter(
             showDay = true,
