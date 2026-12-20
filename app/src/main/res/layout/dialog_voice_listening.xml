@@ -69,65 +69,12 @@
         </LinearLayout>
     </LinearLayout>
 
-    <!-- Animated Mic + Equalizer Sound-Wave Bars -->
-    <FrameLayout
-        android:layout_width="112dp"
-        android:layout_height="112dp"
-        android:layout_marginTop="20dp">
-
-        <View
-            android:id="@+id/vVoicePulse"
-            android:layout_width="112dp"
-            android:layout_height="112dp"
-            android:alpha="0.22"
-            android:background="@drawable/bg_badge_circle"
-            android:backgroundTint="@color/lime" />
-
-        <LinearLayout
-            android:layout_width="76dp"
-            android:layout_height="76dp"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_badge_circle"
-            android:backgroundTint="@color/lime"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <View
-                android:id="@+id/barVoice1"
-                android:layout_width="4dp"
-                android:layout_height="14dp"
-                android:layout_marginHorizontal="2dp"
-                android:background="@color/on_lime" />
-
-            <View
-                android:id="@+id/barVoice2"
-                android:layout_width="4dp"
-                android:layout_height="24dp"
-                android:layout_marginHorizontal="2dp"
-                android:background="@color/on_lime" />
-
-            <View
-                android:id="@+id/barVoice3"
-                android:layout_width="4dp"
-                android:layout_height="32dp"
-                android:layout_marginHorizontal="2dp"
-                android:background="@color/on_lime" />
-
-            <View
-                android:id="@+id/barVoice4"
-                android:layout_width="4dp"
-                android:layout_height="24dp"
-                android:layout_marginHorizontal="2dp"
-                android:background="@color/on_lime" />
-
-            <View
-                android:id="@+id/barVoice5"
-                android:layout_width="4dp"
-                android:layout_height="14dp"
-                android:layout_marginHorizontal="2dp"
-                android:background="@color/on_lime" />
-        </LinearLayout>
-    </FrameLayout>
+    <!-- Dual Sonar Ripple + 7-Bar Equalizer Visualizer -->
+    <com.example.expensetracker.VoiceWaveView
+        android:id="@+id/voiceWaveView"
+        android:layout_width="132dp"
+        android:layout_height="132dp"
+        android:layout_marginTop="14dp" />
 
     <TextView
         android:id="@+id/tvVoiceStatus"

@@ -1071,51 +1071,14 @@ object AppDialogs {
         val tvLangHint = view.findViewById<TextView>(R.id.tvVoiceLangHint)
         val tvStatus = view.findViewById<TextView>(R.id.tvVoiceStatus)
         val tvLiveText = view.findViewById<TextView>(R.id.tvVoiceLiveText)
-        val vPulse = view.findViewById<View>(R.id.vVoicePulse)
-        val bars = listOf(
-            view.findViewById<View>(R.id.barVoice1),
-            view.findViewById<View>(R.id.barVoice2),
-            view.findViewById<View>(R.id.barVoice3),
-            view.findViewById<View>(R.id.barVoice4),
-            view.findViewById<View>(R.id.barVoice5)
-        )
+        val voiceWaveView = view.findViewById<VoiceWaveView>(R.id.voiceWaveView)
         val btnCancel = view.findViewById<TextView>(R.id.btnVoiceCancel)
         val btnDone = view.findViewById<TextView>(R.id.btnVoiceDone)
 
         var useBangla = false
         var latestTranscript = ""
         var delivered = false
-        var lastRmsAt = 0L
         val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
-
-        // Smooth continuous breathing pulse + idle equalizer wave
-        val pulseAnimators = listOf(
-            android.animation.ObjectAnimator.ofFloat(vPulse, View.SCALE_X, 0.96f, 1.18f).apply {
-                duration = 950L
-                repeatMode = android.animation.ValueAnimator.REVERSE
-                repeatCount = android.animation.ValueAnimator.INFINITE
-            },
-            android.animation.ObjectAnimator.ofFloat(vPulse, View.SCALE_Y, 0.96f, 1.18f).apply {
-                duration = 950L
-                repeatMode = android.animation.ValueAnimator.REVERSE
-                repeatCount = android.animation.ValueAnimator.INFINITE
-            },
-            android.animation.ObjectAnimator.ofFloat(vPulse, View.ALPHA, 0.30f, 0.08f).apply {
-                duration = 950L
-                repeatMode = android.animation.ValueAnimator.REVERSE
-                repeatCount = android.animation.ValueAnimator.INFINITE
-            }
-        )
-        val barAnimators = bars.mapIndexed { idx, bar ->
-            android.animation.ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.65f, 1.25f).apply {
-                duration = 460L
-                startDelay = idx * 85L
-                repeatMode = android.animation.ValueAnimator.REVERSE
-                repeatCount = android.animation.ValueAnimator.INFINITE
-            }
-        }
-        pulseAnimators.forEach { it.start() }
-        barAnimators.forEach { it.start() }
 
         fun applyLangUi() {
             val activeBg = R.drawable.bg_tab_active
@@ -1181,18 +1144,8 @@ object AppDialogs {
             }
 
             override fun onRmsChanged(rmsdB: Float) {
-                val now = android.os.SystemClock.uptimeMillis()
-                if (now - lastRmsAt < 65L) return
-                lastRmsAt = now
-                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.35f)
-                if (level > 0.35f) {
-                    barAnimators.forEach { if (it.isRunning) it.cancel() }
-                    val factors = floatArrayOf(0.55f, 0.85f, 1.15f, 0.85f, 0.55f)
-                    bars.forEachIndexed { i, bar ->
-                        val targetScale = (0.45f + level * factors[i]).coerceIn(0.45f, 1.75f)
-                        bar.animate().scaleY(targetScale).setDuration(75L).start()
-                    }
-                }
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.0f)
+                voiceWaveView.setRmsLevel(level)
             }
 
             override fun onBufferReceived(buffer: ByteArray?) = Unit
@@ -1274,8 +1227,6 @@ object AppDialogs {
         }
 
         sheet.setOnDismissListener {
-            pulseAnimators.forEach { it.cancel() }
-            barAnimators.forEach { it.cancel() }
             try {
                 recognizer.destroy()
             } catch (_: Exception) {
