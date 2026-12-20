@@ -1005,10 +1005,41 @@ object AppDialogs {
         val sheet = createEdgeToEdgeSheet(context, view)
 
         val etSms = view.findViewById<EditText>(R.id.etSmsInput)
+        val btnPasteClip = view.findViewById<View>(R.id.btnSmsPasteClip)
         val tvAutoDetectHint = view.findViewById<TextView>(R.id.tvAutoDetectHint)
+        val layoutPreview = view.findViewById<View>(R.id.layoutSmsLivePreview)
+        val tvPreviewProvider = view.findViewById<TextView>(R.id.tvSmsPreviewProvider)
+        val tvPreviewMeta = view.findViewById<TextView>(R.id.tvSmsPreviewMeta)
+        val tvPreviewAmount = view.findViewById<TextView>(R.id.tvSmsPreviewAmount)
         val cbFee = view.findViewById<android.widget.CheckBox>(R.id.cbIncludeFee)
         val btnFill = view.findViewById<TextView>(R.id.btnSmsFillForm)
         val btnSave = view.findViewById<TextView>(R.id.btnSmsParseSave)
+
+        fun updateLivePreview() {
+            val raw = etSms.text.toString().trim()
+            val parsed = if (raw.length >= 6) MfsTransactionParser.parseLocal(raw) else null
+            if (parsed == null || parsed.amount <= 0L) {
+                layoutPreview.visibility = View.GONE
+                btnSave.text = "Parse & Save"
+                return
+            }
+            val includeFee = !parsed.isIncome && cbFee.isChecked
+            val total = if (includeFee) parsed.amount + parsed.fee else parsed.amount
+            val sign = if (parsed.isIncome) "+" else "−"
+
+            layoutPreview.visibility = View.VISIBLE
+            tvPreviewProvider.text = "${parsed.provider} · ${parsed.actionLabel}"
+            val metaParts = mutableListOf<String>()
+            if (includeFee && parsed.fee > 0L) metaParts.add("Includes ${Format.taka(parsed.fee)} fee")
+            if (!parsed.trxId.isNullOrBlank()) metaParts.add("TrxID ${parsed.trxId}")
+            tvPreviewMeta.text = metaParts.joinToString(" · ").ifEmpty { parsed.category.label }
+
+            tvPreviewAmount.text = "$sign${Format.taka(total)}"
+            tvPreviewAmount.setTextColor(
+                ContextCompat.getColor(context, if (parsed.isIncome) R.color.income else R.color.expense)
+            )
+            btnSave.text = "Save ${Format.taka(total)}"
+        }
 
         val autoDetectActive = UserManager.isMfsAutoDetectEnabled(context) &&
             MfsNotificationListenerService.isPermissionGranted(context)
@@ -1021,10 +1052,30 @@ object AppDialogs {
             }
         }
 
+        btnPasteClip.setOnClickListener {
+            HapticHelper.tap(it)
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+            if (!clip.isNullOrBlank()) {
+                etSms.setText(clip)
+                etSms.setSelection(clip.length)
+            } else {
+                etSms.error = "Clipboard is empty"
+            }
+        }
+
+        etSms.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) = updateLivePreview()
+        })
+        cbFee.setOnCheckedChangeListener { _, _ -> updateLivePreview() }
+
         if (!initialSms.isNullOrBlank()) {
             etSms.setText(initialSms)
             etSms.setSelection(initialSms.length)
         }
+        updateLivePreview()
 
         fun parseAndHandle(isSave: Boolean) {
             val raw = etSms.text.toString().trim()
