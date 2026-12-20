@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -48,6 +49,10 @@ class ProfileFragment : Fragment() {
     private lateinit var rowDeleteAccount: View
     private lateinit var dividerDeleteAccount: View
     private lateinit var rowResetProfile: View
+    private lateinit var switchMfsAutoDetect: SwitchMaterial
+    private lateinit var tvMfsAutoDetectSubtitle: TextView
+    private var pendingMfsEnable = false
+    private var ignoreMfsSwitchChange = false
 
     private val pickImageLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -158,6 +163,8 @@ class ProfileFragment : Fragment() {
         val switchThemeMode = view.findViewById<SwitchMaterial>(R.id.switchThemeMode)
         val switchDailyReminder = view.findViewById<SwitchMaterial>(R.id.switchDailyReminder)
         val switchHaptic = view.findViewById<SwitchMaterial>(R.id.switchHaptic)
+        switchMfsAutoDetect = view.findViewById(R.id.switchMfsAutoDetect)
+        tvMfsAutoDetectSubtitle = view.findViewById(R.id.tvMfsAutoDetectSubtitle)
         val rowMonthlyBudget = view.findViewById<View>(R.id.rowMonthlyBudget)
         val tvProfileBudgetValue = view.findViewById<TextView>(R.id.tvProfileBudgetValue)
 
@@ -214,6 +221,39 @@ class ProfileFragment : Fragment() {
                 AppFeedback.show(requireActivity(), "Haptic feedback enabled", AppFeedback.Tone.SUCCESS)
             } else {
                 AppFeedback.show(requireActivity(), "Haptic feedback turned off")
+            }
+        }
+
+        // MFS & SMS auto-detect switch
+        syncMfsAutoDetectUi()
+        switchMfsAutoDetect.setOnCheckedChangeListener { _, checked ->
+            if (ignoreMfsSwitchChange) return@setOnCheckedChangeListener
+            HapticHelper.tap(switchMfsAutoDetect)
+            if (checked) {
+                if (MfsNotificationListenerService.isPermissionGranted(requireContext())) {
+                    UserManager.setMfsAutoDetectEnabled(requireContext(), true)
+                    syncMfsAutoDetectUi()
+                    (activity as? MainActivity)?.requestNotificationsWithRationale()
+                    AppFeedback.show(requireActivity(), "Auto-detect enabled", AppFeedback.Tone.SUCCESS)
+                } else {
+                    // Revert visually until user grants Notification Access in system settings
+                    syncMfsAutoDetectUi()
+                    AppDialogs.showPermissionDialog(
+                        context = requireContext(),
+                        iconRes = R.drawable.ic_sms,
+                        title = "Allow notification access?",
+                        message = "SpendSnap reads bKash, Nagad, Rocket & Bank alert notifications on-device to auto-log your transactions. Nothing else is stored.",
+                        onAllow = {
+                            pendingMfsEnable = true
+                            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }
+                    )
+                }
+            } else {
+                pendingMfsEnable = false
+                UserManager.setMfsAutoDetectEnabled(requireContext(), false)
+                syncMfsAutoDetectUi()
+                AppFeedback.show(requireActivity(), "Auto-detect turned off")
             }
         }
 
@@ -330,8 +370,47 @@ class ProfileFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         if (isAdded) {
+            val permGranted = MfsNotificationListenerService.isPermissionGranted(requireContext())
+            if (pendingMfsEnable) {
+                pendingMfsEnable = false
+                if (permGranted) {
+                    UserManager.setMfsAutoDetectEnabled(requireContext(), true)
+                    (activity as? MainActivity)?.requestNotificationsWithRationale()
+                    AppFeedback.show(requireActivity(), "Auto-detect enabled", AppFeedback.Tone.SUCCESS)
+                } else {
+                    UserManager.setMfsAutoDetectEnabled(requireContext(), false)
+                }
+            } else if (!permGranted && UserManager.isMfsAutoDetectEnabled(requireContext())) {
+                UserManager.setMfsAutoDetectEnabled(requireContext(), false)
+            }
+            syncMfsAutoDetectUi()
             refreshStats()
             updateAuthUI()
+        }
+    }
+
+    private fun syncMfsAutoDetectUi() {
+        if (!::switchMfsAutoDetect.isInitialized) return
+        val ctx = requireContext()
+        val permGranted = MfsNotificationListenerService.isPermissionGranted(ctx)
+        val enabled = UserManager.isMfsAutoDetectEnabled(ctx) && permGranted
+        ignoreMfsSwitchChange = true
+        switchMfsAutoDetect.isChecked = enabled
+        ignoreMfsSwitchChange = false
+
+        val thumbColor = if (enabled) {
+            android.graphics.Color.WHITE
+        } else {
+            ContextCompat.getColor(ctx, R.color.text_secondary)
+        }
+        val trackColor = ContextCompat.getColor(ctx, if (enabled) R.color.lime else R.color.bg_chip)
+        switchMfsAutoDetect.thumbTintList = android.content.res.ColorStateList.valueOf(thumbColor)
+        switchMfsAutoDetect.trackTintList = android.content.res.ColorStateList.valueOf(trackColor)
+
+        tvMfsAutoDetectSubtitle.text = when {
+            enabled -> "Active for bKash, Nagad & Bank alerts"
+            !permGranted -> "Grant Notification Access to enable"
+            else -> "Off · bKash, Nagad & Bank alerts"
         }
     }
 

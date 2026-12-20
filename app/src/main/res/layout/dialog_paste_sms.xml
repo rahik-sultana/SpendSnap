@@ -31,6 +31,22 @@
         android:textColor="@color/text_secondary"
         android:textSize="12sp" />
 
+    <TextView
+        android:id="@+id/tvAutoDetectHint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:background="@drawable/bg_tab_inactive"
+        android:clickable="true"
+        android:focusable="true"
+        android:fontFamily="sans-serif-bold"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="9dp"
+        android:text="Auto-detect Wallet &amp; SMS is off · Enable in Profile ›"
+        android:textColor="@color/accent_text"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <EditText
         android:id="@+id/etSmsInput"
         android:layout_width="match_parent"

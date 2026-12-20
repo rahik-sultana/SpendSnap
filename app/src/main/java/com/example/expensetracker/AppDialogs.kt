@@ -849,6 +849,7 @@ object AppDialogs {
     fun showPasteSmsSheet(
         context: Context,
         initialSms: String? = null,
+        onEnableAutoDetect: (() -> Unit)? = null,
         onAutoFill: (MfsTransactionParser.ParsedMfsTx, includeFee: Boolean) -> Unit,
         onSave: (MfsTransactionParser.ParsedMfsTx, includeFee: Boolean) -> Unit
     ) {
@@ -856,9 +857,21 @@ object AppDialogs {
         val sheet = createEdgeToEdgeSheet(context, view)
 
         val etSms = view.findViewById<EditText>(R.id.etSmsInput)
+        val tvAutoDetectHint = view.findViewById<TextView>(R.id.tvAutoDetectHint)
         val cbFee = view.findViewById<android.widget.CheckBox>(R.id.cbIncludeFee)
         val btnFill = view.findViewById<TextView>(R.id.btnSmsFillForm)
         val btnSave = view.findViewById<TextView>(R.id.btnSmsParseSave)
+
+        val autoDetectActive = UserManager.isMfsAutoDetectEnabled(context) &&
+            MfsNotificationListenerService.isPermissionGranted(context)
+        if (!autoDetectActive && onEnableAutoDetect != null) {
+            tvAutoDetectHint.visibility = View.VISIBLE
+            tvAutoDetectHint.setOnClickListener {
+                HapticHelper.tap(it)
+                sheet.dismiss()
+                onEnableAutoDetect()
+            }
+        }
 
         if (!initialSms.isNullOrBlank()) {
             etSms.setText(initialSms)
