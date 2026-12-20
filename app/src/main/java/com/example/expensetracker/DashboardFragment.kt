@@ -171,6 +171,21 @@ class DashboardFragment : Fragment() {
         }
     }
 
+    private var lastDisplayedBalance: Long? = null
+    private var lastAnimatedWeekSignature: String? = null
+
+    private fun attachPressBounce(target: View) {
+        target.setOnTouchListener { v, event ->
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN ->
+                    v.animate().scaleX(0.93f).scaleY(0.93f).setDuration(90).start()
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL ->
+                    v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+            }
+            false
+        }
+    }
+
     private val repoChangeListener: () -> Unit = {
         if (isAdded) view?.let { refreshData(it) }
     }
@@ -317,8 +332,25 @@ class DashboardFragment : Fragment() {
         view.findViewById<TextView>(R.id.tvHeroBudgetPill).text =
             if (budget > 0L) "$usedPct% budget" else "No income"
 
-        val balanceText = if (balance < 0) "− ${Format.taka(abs(balance))}" else Format.taka(balance)
-        view.findViewById<TextView>(R.id.tvTotalBalance).text = limeCurrency(balanceText)
+        val tvBalance = view.findViewById<TextView>(R.id.tvTotalBalance)
+        val prevBalance = lastDisplayedBalance
+        if (prevBalance != null && prevBalance == balance) {
+            val balanceText = if (balance < 0) "− ${Format.taka(abs(balance))}" else Format.taka(balance)
+            tvBalance.text = limeCurrency(balanceText)
+        } else {
+            val startVal = prevBalance ?: 0L
+            lastDisplayedBalance = balance
+            android.animation.ValueAnimator.ofFloat(startVal.toFloat(), balance.toFloat()).apply {
+                duration = 350L
+                interpolator = android.view.animation.DecelerateInterpolator()
+                addUpdateListener { anim ->
+                    val v = (anim.animatedValue as Float).toLong()
+                    val text = if (v < 0) "− ${Format.taka(abs(v))}" else Format.taka(v)
+                    tvBalance.text = limeCurrency(text)
+                }
+                start()
+            }
+        }
         view.findViewById<TextView>(R.id.tvTotalIncome).text = Format.taka(income)
         view.findViewById<TextView>(R.id.tvTotalExpense).text = Format.taka(expense)
     }
@@ -381,6 +413,10 @@ class DashboardFragment : Fragment() {
             }
         }
 
+        val weekSig = values.joinToString(",")
+        val shouldAnimateBars = lastAnimatedWeekSignature != weekSig
+        lastAnimatedWeekSignature = weekSig
+
         fun renderBars() {
             updateHeader()
             bars.removeAllViews()
@@ -441,6 +477,16 @@ class DashboardFragment : Fragment() {
                         background = barDrawable
                         alpha = if (selectedBarIndex == null || isSelected) 1f else 0.78f
                         contentDescription = "${labels[index]}: ${Format.taka(value)}"
+                        if (shouldAnimateBars) {
+                            pivotY = barHeight.toFloat()
+                            scaleY = 0f
+                            animate()
+                                .scaleY(1f)
+                                .setStartDelay(index * 28L)
+                                .setDuration(300L)
+                                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                                .start()
+                        }
                     }
                     column.addView(bar)
                 } else {
@@ -528,6 +574,9 @@ class DashboardFragment : Fragment() {
         view.findViewById<View>(R.id.chipExpenses).setOnClickListener {
             HapticHelper.tap(it)
             openTypeSheet(isIncome = false)
+        }
+        listOf(R.id.btnQuickAdd, R.id.btnQuickAiScan, R.id.btnQuickVoice, R.id.btnQuickSms).forEach { id ->
+            attachPressBounce(view.findViewById(id))
         }
         view.findViewById<View>(R.id.btnQuickAdd).setOnClickListener {
             HapticHelper.tap(it)

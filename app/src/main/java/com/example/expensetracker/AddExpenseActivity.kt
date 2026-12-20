@@ -124,9 +124,24 @@ class AddExpenseActivity : AppCompatActivity() {
         IncomeSource("Other", R.drawable.ic_cat_other, R.color.text_secondary)
     )
 
+    override fun finish() {
+        super.finish()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, R.anim.slide_out_down)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_up, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, R.anim.slide_out_down)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_up, 0)
+        }
         setContentView(R.layout.activity_add_expense)
         findViewById<View>(R.id.addExpenseRoot).applySystemBarInsets()
 

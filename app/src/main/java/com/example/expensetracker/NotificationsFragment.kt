@@ -142,7 +142,11 @@ class NotificationsFragment : Fragment() {
         } else {
             "${Format.taka(monthSpent)} · Auto (Income) ›"
         }
-        pbBudget.progress = usedPct
+        android.animation.ObjectAnimator.ofInt(pbBudget, "progress", 0, usedPct).apply {
+            duration = 420L
+            interpolator = android.view.animation.DecelerateInterpolator()
+            start()
+        }
         val barColor = when {
             usedPct >= 100 -> R.color.expense
             usedPct >= 80 -> R.color.warn
