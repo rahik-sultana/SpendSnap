@@ -116,6 +116,13 @@ object SmartIconResolver {
             .getString("tx_$txId", null)
     }
 
+    fun clearCustomIconOverrides(context: Context) {
+        context.getSharedPreferences(PREF_ICON_OVERRIDES, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+    }
+
     fun cacheLucideSvg(context: Context, key: String, svgBody: String) {
         context.getSharedPreferences(PREF_LUCIDE_CACHE, Context.MODE_PRIVATE)
             .edit()

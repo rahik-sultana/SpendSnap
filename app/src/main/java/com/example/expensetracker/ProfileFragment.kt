@@ -546,11 +546,20 @@ class ProfileFragment : Fragment() {
         }
     }
 
+    private fun clearLocalSessionData(appCtx: android.content.Context) {
+        TransactionRepository.clearAll(appCtx)
+        SmartIconResolver.clearCustomIconOverrides(appCtx)
+        UserManager.resetUserData(appCtx)
+        NotificationHelper.cancelDailyReminder(appCtx)
+        File(appCtx.filesDir, "profile_avatar.jpg").delete()
+    }
+
     private fun confirmLogOut() {
         AppDialogs.showLogOutDialog(requireContext()) {
             HapticHelper.confirm(rowLogOut)
             val appCtx = requireContext().applicationContext
             AuthManager.signOut(appCtx) {
+                clearLocalSessionData(appCtx)
                 UserManager.setFirstTimeRequired(appCtx)
                 if (!isAdded) return@signOut
                 val intent = Intent(requireContext(), WelcomeActivity::class.java)
@@ -625,10 +634,7 @@ class ProfileFragment : Fragment() {
                 AuthManager.deleteAccount(
                     context = appCtx,
                     onSuccess = {
-                        TransactionRepository.clearAll(appCtx)
-                        UserManager.resetUserData(appCtx)
-                        NotificationHelper.cancelDailyReminder(appCtx)
-                        File(appCtx.filesDir, "profile_avatar.jpg").delete()
+                        clearLocalSessionData(appCtx)
                         if (!isAdded) return@deleteAccount
                         val intent = Intent(requireContext(), WelcomeActivity::class.java)
                         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
@@ -647,10 +653,7 @@ class ProfileFragment : Fragment() {
         AppDialogs.showResetDialog(requireContext()) {
             HapticHelper.confirm(rowResetProfile)
             val appCtx = requireContext().applicationContext
-            TransactionRepository.clearAll(appCtx)
-            UserManager.resetUserData(appCtx)
-            NotificationHelper.cancelDailyReminder(appCtx)
-            File(appCtx.filesDir, "profile_avatar.jpg").delete()
+            clearLocalSessionData(appCtx)
             AuthManager.signOut(appCtx) {
                 if (!isAdded) return@signOut
                 val intent = Intent(requireContext(), WelcomeActivity::class.java)
