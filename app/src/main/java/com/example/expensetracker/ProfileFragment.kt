@@ -62,7 +62,16 @@ class ProfileFragment : Fragment() {
         val uriString = Uri.fromFile(file).toString()
         UserManager.saveProfileImageUri(requireContext(), uriString)
         updateProfileAvatar(uriString)
+        CloudSyncManager.saveProfilePhoto(bitmap)
         AppFeedback.show(requireActivity(), "Profile picture updated", AppFeedback.Tone.SUCCESS)
+    }
+
+    private fun removeProfilePhoto() {
+        UserManager.saveProfileImageUri(requireContext(), null)
+        File(requireContext().filesDir, "profile_avatar.jpg").delete()
+        updateProfileAvatar(null)
+        CloudSyncManager.clearProfilePhoto()
+        AppFeedback.show(requireActivity(), "Photo removed")
     }
 
     private val pickImageLauncher = registerForActivityResult(
@@ -330,19 +339,13 @@ class ProfileFragment : Fragment() {
                 hasPhoto = hasPhoto,
                 onTakePhoto = { handleTakePhoto() },
                 onChooseGallery = { pickImageLauncher.launch("image/*") },
-                onRemovePhoto = {
-                    UserManager.saveProfileImageUri(requireContext(), null)
-                    updateProfileAvatar(null)
-                    AppFeedback.show(requireActivity(), "Photo removed")
-                }
+                onRemovePhoto = { removeProfilePhoto() }
             )
         }
 
         btnRemovePhoto.setOnClickListener {
             HapticHelper.tap(btnRemovePhoto)
-            UserManager.saveProfileImageUri(requireContext(), null)
-            updateProfileAvatar(null)
-            AppFeedback.show(requireActivity(), "Photo removed")
+            removeProfilePhoto()
         }
 
         btnProfileGoogleSignIn.setOnClickListener {

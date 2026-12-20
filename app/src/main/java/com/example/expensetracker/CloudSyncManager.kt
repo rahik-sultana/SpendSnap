@@ -1,8 +1,15 @@
 package com.example.expensetracker
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Base64
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 
 /**
  * Syncs local SQLite transactions and budget/profile settings with Cloud Firestore
@@ -44,6 +51,52 @@ object CloudSyncManager {
         userDoc(uid).set(data, SetOptions.merge())
     }
 
+    fun saveProfilePhoto(bitmap: Bitmap) {
+        val uid = AuthManager.currentUser()?.uid ?: return
+        val scaled = if (bitmap.width > 256 || bitmap.height > 256) {
+            Bitmap.createScaledBitmap(bitmap, 256, 256, true)
+        } else {
+            bitmap
+        }
+        val baos = ByteArrayOutputStream()
+        scaled.compress(Bitmap.CompressFormat.JPEG, 75, baos)
+        val encoded = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+        userDoc(uid).set(
+            hashMapOf(
+                "photoBase64" to encoded,
+                "updatedAt" to System.currentTimeMillis()
+            ),
+            SetOptions.merge()
+        )
+    }
+
+    fun clearProfilePhoto() {
+        val uid = AuthManager.currentUser()?.uid ?: return
+        userDoc(uid).set(
+            hashMapOf(
+                "photoBase64" to FieldValue.delete(),
+                "updatedAt" to System.currentTimeMillis()
+            ),
+            SetOptions.merge()
+        )
+    }
+
+    private fun restorePhotoIfNeeded(context: Context, onRestored: () -> Unit) {
+        val uid = AuthManager.currentUser()?.uid ?: return
+        if (!UserManager.getProfileImageUri(context).isNullOrEmpty()) return
+        userDoc(uid).get().addOnSuccessListener { doc ->
+            val encoded = doc.getString("photoBase64")?.takeIf { it.isNotBlank() } ?: return@addOnSuccessListener
+            try {
+                val bytes = Base64.decode(encoded, Base64.DEFAULT)
+                val file = File(context.filesDir, "profile_avatar.jpg")
+                FileOutputStream(file).use { it.write(bytes) }
+                UserManager.saveProfileImageUri(context, Uri.fromFile(file).toString())
+                onRestored()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     /**
      * Two-way sync between local SQLite and Firestore for the signed-in user.
      */
@@ -55,10 +108,11 @@ object CloudSyncManager {
         }
         val uid = user.uid
 
-        // 1. Push local profile settings
+        // 1. Push local profile settings & restore cloud avatar if missing locally
         val localName = UserManager.getUserName(context).ifEmpty { user.displayName ?: "Friend" }
         val localBudget = UserManager.getMonthlyBudget(context)
         saveProfile(localName, localBudget)
+        restorePhotoIfNeeded(context) {}
 
         // 2. Fetch cloud transactions & merge with local SQLite
         txCollection(uid).get()
