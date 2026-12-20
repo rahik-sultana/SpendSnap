@@ -89,6 +89,19 @@
                     android:textColor="@color/text_primary"
                     android:textColorHint="@color/text_muted"
                     android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/tvWelcomeNameError"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/bg_amount_error_pill"
+                    android:fontFamily="@font/plus_jakarta_bold"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="5dp"
+                    android:textColor="@color/expense"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <com.google.android.material.button.MaterialButton

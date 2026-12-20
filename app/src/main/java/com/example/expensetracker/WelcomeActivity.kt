@@ -49,8 +49,10 @@ class WelcomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.welcomeRoot).applySystemBarInsets()
 
         val etWelcomeName = findViewById<EditText>(R.id.etWelcomeName)
+        val tvWelcomeNameError = findViewById<android.widget.TextView>(R.id.tvWelcomeNameError)
         val btnContinue = findViewById<MaterialButton>(R.id.btnWelcomeContinue)
         val btnGoogle = findViewById<MaterialButton>(R.id.btnWelcomeGoogle)
+        AppDialogs.clearInlineErrorOnType(etWelcomeName, tvWelcomeNameError)
 
         val savedName = UserManager.getUserName(this)
         if (savedName.isNotEmpty()) {
@@ -61,7 +63,7 @@ class WelcomeActivity : AppCompatActivity() {
         btnContinue.setOnClickListener {
             val name = etWelcomeName.text.toString().trim()
             if (name.isEmpty()) {
-                etWelcomeName.error = "Please enter your name"
+                AppDialogs.showInlineError(tvWelcomeNameError, etWelcomeName, "Please enter your name")
                 etWelcomeName.requestFocus()
                 return@setOnClickListener
             }

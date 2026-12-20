@@ -328,8 +328,10 @@ object AppDialogs {
         }
 
         val etInput = view.findViewById<EditText>(R.id.etDialogInput)
+        val tvError = view.findViewById<TextView>(R.id.tvDialogInputError)
         val btnCancel = view.findViewById<TextView>(R.id.btnInputCancel)
         val btnSave = view.findViewById<TextView>(R.id.btnInputSave)
+        clearInlineErrorOnType(etInput, tvError)
 
         etInput.inputType = InputType.TYPE_CLASS_NUMBER
         etInput.setText(currentBudget.toString())
@@ -365,7 +367,7 @@ object AppDialogs {
                 dialog.dismiss()
                 onSave(amount)
             } else {
-                etInput.error = "Enter a valid amount"
+                showInlineError(tvError, etInput, "Enter a valid amount")
             }
         }
         dialog.show()
@@ -387,6 +389,8 @@ object AppDialogs {
         view.findViewById<LinearLayout>(R.id.layoutBudgetChips).visibility = View.GONE
 
         val etInput = view.findViewById<EditText>(R.id.etDialogInput)
+        val tvError = view.findViewById<TextView>(R.id.tvDialogInputError)
+        clearInlineErrorOnType(etInput, tvError)
         val params = etInput.layoutParams as LinearLayout.LayoutParams
         params.marginStart = 0
         etInput.layoutParams = params
@@ -400,7 +404,7 @@ object AppDialogs {
         view.findViewById<TextView>(R.id.btnInputSave).setOnClickListener {
             val name = etInput.text.toString().trim()
             if (name.isEmpty()) {
-                etInput.error = "Name cannot be empty"
+                showInlineError(tvError, etInput, "Name cannot be empty")
             } else {
                 dialog.dismiss()
                 onSave(name)
@@ -808,6 +812,8 @@ object AppDialogs {
         val tvBadge = view.findViewById<TextView>(R.id.tvSnapBadge)
         val etTitle = view.findViewById<EditText>(R.id.etSnapTitle)
         val etAmount = view.findViewById<EditText>(R.id.etSnapAmount)
+        val tvSnapError = view.findViewById<TextView>(R.id.tvSnapError)
+        clearInlineErrorOnType(etAmount, tvSnapError)
         val catContainer = view.findViewById<LinearLayout>(R.id.snapCategoryContainer)
         val btnFullForm = view.findViewById<TextView>(R.id.btnSnapFullForm)
         val btnSave = view.findViewById<TextView>(R.id.btnSnapSave)
@@ -893,7 +899,7 @@ object AppDialogs {
             val title = etTitle.text.toString().trim().ifEmpty { selectedCategory.label }
             val amount = etAmount.text.toString().trim().toLongOrNull()
             if (amount == null || amount <= 0L) {
-                etAmount.error = "Enter valid amount"
+                showInlineError(tvSnapError, etAmount, "Enter a valid amount")
                 etAmount.requestFocus()
                 return@setOnClickListener
             }
@@ -1001,6 +1007,7 @@ object AppDialogs {
         val sheet = createEdgeToEdgeSheet(context, view)
 
         val etSms = view.findViewById<EditText>(R.id.etSmsInput)
+        val tvSmsError = view.findViewById<TextView>(R.id.tvSmsError)
         val btnPasteClip = view.findViewById<View>(R.id.btnSmsPasteClip)
         val tvAutoDetectHint = view.findViewById<TextView>(R.id.tvAutoDetectHint)
         val layoutPreview = view.findViewById<View>(R.id.layoutSmsLivePreview)
@@ -1053,17 +1060,21 @@ object AppDialogs {
             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
             val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
             if (!clip.isNullOrBlank()) {
+                tvSmsError.visibility = View.GONE
                 etSms.setText(clip)
                 etSms.setSelection(clip.length)
             } else {
-                etSms.error = "Clipboard is empty"
+                showInlineError(tvSmsError, etSms, "Clipboard is empty")
             }
         }
 
         etSms.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
-            override fun afterTextChanged(s: android.text.Editable?) = updateLivePreview()
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (tvSmsError.visibility == View.VISIBLE) tvSmsError.visibility = View.GONE
+                updateLivePreview()
+            }
         })
         cbFee.setOnCheckedChangeListener { _, _ -> updateLivePreview() }
 
@@ -1076,7 +1087,7 @@ object AppDialogs {
         fun parseAndHandle(isSave: Boolean) {
             val raw = etSms.text.toString().trim()
             if (raw.isEmpty()) {
-                etSms.error = "Paste a transaction SMS first"
+                showInlineError(tvSmsError, etSms, "Paste a transaction SMS first")
                 etSms.requestFocus()
                 return
             }
@@ -1089,7 +1100,7 @@ object AppDialogs {
                 btnSave.isEnabled = true
                 btnSave.text = "Parse & Save"
                 if (parsed == null) {
-                    etSms.error = "Could not detect a valid transaction"
+                    showInlineError(tvSmsError, etSms, "Could not detect a valid transaction")
                     return@parseAsync
                 }
                 HapticHelper.confirm(if (isSave) btnSave else btnFill)
@@ -1387,5 +1398,28 @@ object AppDialogs {
 
         sheet.setOnDismissListener { cancelled.set(true) }
         sheet.show()
+    }
+
+    fun showInlineError(errorView: TextView, shakeTarget: View, message: String) {
+        HapticHelper.tap(shakeTarget)
+        errorView.text = message
+        errorView.alpha = 0f
+        errorView.visibility = View.VISIBLE
+        errorView.animate().alpha(1f).setDuration(180).start()
+        shakeTarget.animate().cancel()
+        shakeTarget.translationX = 0f
+        android.animation.ObjectAnimator.ofFloat(
+            shakeTarget, View.TRANSLATION_X, 0f, -12f, 12f, -8f, 8f, -4f, 4f, 0f
+        ).setDuration(300).start()
+    }
+
+    fun clearInlineErrorOnType(editText: EditText, errorView: TextView) {
+        editText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (errorView.visibility == View.VISIBLE) errorView.visibility = View.GONE
+            }
+        })
     }
 }
