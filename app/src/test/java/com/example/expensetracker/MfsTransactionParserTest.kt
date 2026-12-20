@@ -39,4 +39,22 @@ class MfsTransactionParserTest {
         assertFalse(MfsTransactionParser.looksLikeFinancialAlert(text))
         assertNull(MfsTransactionParser.parseLocal(text))
     }
+
+    @Test
+    fun ignoresBlankInput() {
+        assertFalse(MfsTransactionParser.looksLikeFinancialAlert("   "))
+        assertNull(MfsTransactionParser.parseLocal(""))
+    }
+
+    @Test
+    fun parsesPaymentToMerchant() {
+        val sms = "Payment of Tk 450.00 to Shwapno successful. Fee Tk 0.00. TrxID 99XYZ123"
+        val parsed = MfsTransactionParser.parseLocal(sms)
+
+        assertNotNull(parsed)
+        assertEquals(450L, parsed!!.amount)
+        assertEquals(0L, parsed.fee)
+        assertFalse(parsed.isIncome)
+        assertEquals("99XYZ123", parsed.trxId)
+    }
 }

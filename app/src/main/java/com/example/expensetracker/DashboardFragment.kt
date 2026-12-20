@@ -171,9 +171,19 @@ class DashboardFragment : Fragment() {
         }
     }
 
+    private val repoChangeListener: () -> Unit = {
+        if (isAdded) view?.let { refreshData(it) }
+    }
+
     override fun onResume() {
         super.onResume()
+        TransactionRepository.addChangeListener(repoChangeListener)
         view?.let { refreshData(it) }
+    }
+
+    override fun onPause() {
+        TransactionRepository.removeChangeListener(repoChangeListener)
+        super.onPause()
     }
 
     private fun refreshData(view: View) {
@@ -803,6 +813,9 @@ class DashboardFragment : Fragment() {
         AppDialogs.showPasteSmsSheet(
             context = requireContext(),
             initialSms = prefillSms,
+            onEnableAutoDetect = {
+                (activity as? MainActivity)?.openTab(3)
+            },
             onAutoFill = { parsed, includeFee ->
                 val finalAmt = if (!parsed.isIncome && includeFee) parsed.amount + parsed.fee else parsed.amount
                 val finalTitle = if (!parsed.isIncome && includeFee && parsed.fee > 0L) {

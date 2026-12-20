@@ -90,9 +90,19 @@ class HistoryFragment : Fragment() {
         })
     }
 
+    private val repoChangeListener: () -> Unit = {
+        if (isAdded) reloadFromDb()
+    }
+
     override fun onResume() {
         super.onResume()
+        TransactionRepository.addChangeListener(repoChangeListener)
         reloadFromDb()
+    }
+
+    override fun onPause() {
+        TransactionRepository.removeChangeListener(repoChangeListener)
+        super.onPause()
     }
 
     private fun reloadFromDb() {
