@@ -103,6 +103,19 @@
         android:textColorHint="@color/text_muted"
         android:textSize="13.5sp" />
 
+    <TextView
+        android:id="@+id/tvSmsError"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_amount_error_pill"
+        android:fontFamily="@font/plus_jakarta_bold"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="5dp"
+        android:textColor="@color/expense"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
     <!-- Live Parsed Preview Card -->
     <LinearLayout
         android:id="@+id/layoutSmsLivePreview"
