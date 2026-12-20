@@ -338,7 +338,7 @@
 
                 <TextView
                     style="@style/QuickActionLabel"
-                    android:text="AI Scan" />
+                    android:text="Snap" />
             </LinearLayout>
 
             <LinearLayout
@@ -354,7 +354,7 @@
 
                 <TextView
                     style="@style/QuickActionLabel"
-                    android:text="Voice" />
+                    android:text="Speak" />
             </LinearLayout>
 
             <LinearLayout
@@ -370,7 +370,7 @@
 
                 <TextView
                     style="@style/QuickActionLabel"
-                    android:text="SMS" />
+                    android:text="Import" />
             </LinearLayout>
         </LinearLayout>
 

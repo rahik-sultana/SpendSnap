@@ -150,6 +150,7 @@ class ProfileFragment : Fragment() {
         btnProfileGoogleSignIn = view.findViewById(R.id.btnProfileGoogleSignIn)
         rowCloudSync = view.findViewById(R.id.rowCloudSync)
         rowExportCsv = view.findViewById(R.id.rowExportCsv)
+        val rowQuickGuide = view.findViewById<View>(R.id.rowQuickGuide)
         rowPrivacyPolicy = view.findViewById(R.id.rowPrivacyPolicy)
         rowLogOut = view.findViewById(R.id.rowLogOut)
         dividerLogOut = view.findViewById(R.id.dividerLogOut)
@@ -373,6 +374,10 @@ class ProfileFragment : Fragment() {
                 onExportPdf = { exportTransactions(transactions, asPdf = true) },
                 onExportCsv = { exportTransactions(transactions, asPdf = false) }
             )
+        }
+        rowQuickGuide.setOnClickListener {
+            HapticHelper.tap(rowQuickGuide)
+            AppDialogs.showQuickGuideDialog(requireContext())
         }
         rowPrivacyPolicy.setOnClickListener {
             HapticHelper.tap(rowPrivacyPolicy)

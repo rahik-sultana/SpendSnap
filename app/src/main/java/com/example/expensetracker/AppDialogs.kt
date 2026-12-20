@@ -229,6 +229,38 @@ object AppDialogs {
     }
 
     fun showPrivacyPolicyDialog(context: Context) {
+        showInfoDialog(
+            context = context,
+            iconRes = R.drawable.ic_info,
+            iconTintRes = R.color.info,
+            iconBgRes = R.color.info_soft,
+            title = "Privacy & Data",
+            message = "SpendSnap stores your transactions locally on your device. If you sign in with Google, your data syncs securely to your private Firebase account.\n\nCamera & Microphone are used only when you tap Snap or Speak. MFS Auto-Detect (if enabled) only reads financial alerts to log transactions and never shares personal messages."
+        )
+    }
+
+    fun showQuickGuideDialog(context: Context) {
+        showInfoDialog(
+            context = context,
+            iconRes = R.drawable.ic_quick_scan,
+            iconTintRes = R.color.accent_text,
+            iconBgRes = R.color.lime_soft,
+            title = "Quick Guide",
+            message = "• Snap — Take a photo of any receipt or item to auto-detect title, category, and price.\n\n" +
+                "• Speak — Log multiple items in one go using English, Banglish, or বাংলা (e.g. \"Cha 20, Rickshaw 40\").\n\n" +
+                "• Import & Auto-SMS — Enable Auto-detect in Preferences to log bKash, Nagad, Rocket & Bank alerts automatically.\n\n" +
+                "• Auto Budget — Uses your monthly income as your main budget by default (tap Budget to set a custom limit)."
+        )
+    }
+
+    private fun showInfoDialog(
+        context: Context,
+        @DrawableRes iconRes: Int,
+        @ColorRes iconTintRes: Int,
+        @ColorRes iconBgRes: Int,
+        title: String,
+        message: String
+    ) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
         val dialog = createStyledDialog(context, view)
 
@@ -238,9 +270,9 @@ object AppDialogs {
         val btnCancel = view.findViewById<TextView>(R.id.btnDialogCancel)
         val btnConfirm = view.findViewById<TextView>(R.id.btnDialogConfirm)
 
-        styleBadge(context, ivBadge, R.drawable.ic_info, R.color.info, R.color.info_soft)
-        tvTitle.text = "Privacy & Data"
-        tvMessage.text = "SpendSnap stores your transactions locally on your device. If you sign in with Google, your data syncs securely to your private Firebase account.\n\nCamera & Microphone are used only when you tap AI Scan or Voice Log. MFS Auto-Detect (if enabled) only reads financial alerts to log transactions and never shares personal messages."
+        styleBadge(context, ivBadge, iconRes, iconTintRes, iconBgRes)
+        tvTitle.text = title
+        tvMessage.text = message
 
         btnCancel.visibility = View.GONE
         btnConfirm.text = "Got it"
@@ -1008,7 +1040,9 @@ object AppDialogs {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_voice_listening, null)
         val sheet = createEdgeToEdgeSheet(context, view)
 
-        val tvLang = view.findViewById<TextView>(R.id.tvVoiceLangToggle)
+        val tvLangEn = view.findViewById<TextView>(R.id.tvVoiceLangEn)
+        val tvLangBn = view.findViewById<TextView>(R.id.tvVoiceLangBn)
+        val tvLangHint = view.findViewById<TextView>(R.id.tvVoiceLangHint)
         val tvStatus = view.findViewById<TextView>(R.id.tvVoiceStatus)
         val tvLiveText = view.findViewById<TextView>(R.id.tvVoiceLiveText)
         val vPulse = view.findViewById<View>(R.id.vVoicePulse)
@@ -1025,7 +1059,66 @@ object AppDialogs {
         var useBangla = false
         var latestTranscript = ""
         var delivered = false
+        var lastRmsAt = 0L
         val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
+
+        // Smooth continuous breathing pulse + idle equalizer wave
+        val pulseAnimators = listOf(
+            android.animation.ObjectAnimator.ofFloat(vPulse, View.SCALE_X, 0.96f, 1.18f).apply {
+                duration = 950L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+            },
+            android.animation.ObjectAnimator.ofFloat(vPulse, View.SCALE_Y, 0.96f, 1.18f).apply {
+                duration = 950L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+            },
+            android.animation.ObjectAnimator.ofFloat(vPulse, View.ALPHA, 0.30f, 0.08f).apply {
+                duration = 950L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+            }
+        )
+        val barAnimators = bars.mapIndexed { idx, bar ->
+            android.animation.ObjectAnimator.ofFloat(bar, View.SCALE_Y, 0.65f, 1.25f).apply {
+                duration = 460L
+                startDelay = idx * 85L
+                repeatMode = android.animation.ValueAnimator.REVERSE
+                repeatCount = android.animation.ValueAnimator.INFINITE
+            }
+        }
+        pulseAnimators.forEach { it.start() }
+        barAnimators.forEach { it.start() }
+
+        fun applyLangUi() {
+            val activeBg = R.drawable.bg_tab_active
+            val onLime = ContextCompat.getColor(context, R.color.on_lime)
+            val secondary = ContextCompat.getColor(context, R.color.text_secondary)
+            if (useBangla) {
+                tvLangBn.setBackgroundResource(activeBg)
+                tvLangBn.setTextColor(onLime)
+                tvLangEn.background = null
+                tvLangEn.setTextColor(secondary)
+                tvLangHint.text = "বাংলায় বলুন · English-এর জন্য EN ট্যাপ করুন"
+                if (latestTranscript.isBlank()) {
+                    tvLiveText.text = "বলুন: \"চা ২০ টাকা, রিকশা ৪০\""
+                }
+            } else {
+                tvLangEn.setBackgroundResource(activeBg)
+                tvLangEn.setTextColor(onLime)
+                tvLangBn.background = null
+                tvLangBn.setTextColor(secondary)
+                tvLangHint.text = "Speak English or Banglish · Tap বাংলা for Bangla"
+                if (latestTranscript.isBlank()) {
+                    tvLiveText.text = "Try saying: \"Cha 20, Rickshaw 40\""
+                }
+            }
+            if (latestTranscript.isBlank()) {
+                tvLiveText.setTextColor(secondary)
+            }
+        }
+        applyLangUi()
 
         fun startListening() {
             val langTag = if (useBangla) "bn-BD" else "en-US"
@@ -1062,12 +1155,17 @@ object AppDialogs {
             }
 
             override fun onRmsChanged(rmsdB: Float) {
-                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.4f)
-                vPulse.scaleX = 0.92f + level * 0.25f
-                vPulse.scaleY = 0.92f + level * 0.25f
-                val factors = floatArrayOf(0.55f, 0.85f, 1.15f, 0.85f, 0.55f)
-                bars.forEachIndexed { i, bar ->
-                    bar.scaleY = (0.4f + level * factors[i]).coerceIn(0.4f, 1.8f)
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastRmsAt < 65L) return
+                lastRmsAt = now
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.35f)
+                if (level > 0.35f) {
+                    barAnimators.forEach { if (it.isRunning) it.cancel() }
+                    val factors = floatArrayOf(0.55f, 0.85f, 1.15f, 0.85f, 0.55f)
+                    bars.forEachIndexed { i, bar ->
+                        val targetScale = (0.45f + level * factors[i]).coerceIn(0.45f, 1.75f)
+                        bar.animate().scaleY(targetScale).setDuration(75L).start()
+                    }
                 }
             }
 
@@ -1116,19 +1214,22 @@ object AppDialogs {
             override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
         })
 
-        tvLang.setOnClickListener {
-            HapticHelper.tap(it)
-            useBangla = !useBangla
-            tvLang.text = if (useBangla) "বাংলা (BN)" else "English (EN)"
-            tvLiveText.text = if (useBangla) {
-                "বলুন: \"চা ২০ টাকা, রিকশা ৪০\""
-            } else {
-                "Say e.g. \"Cha 20, Rickshaw 40\" or \"Medicine 100\""
-            }
-            tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+        fun switchLanguage(bangla: Boolean) {
+            if (useBangla == bangla) return
+            useBangla = bangla
             latestTranscript = ""
+            applyLangUi()
             recognizer.cancel()
             startListening()
+        }
+
+        tvLangEn.setOnClickListener {
+            HapticHelper.tap(it)
+            switchLanguage(bangla = false)
+        }
+        tvLangBn.setOnClickListener {
+            HapticHelper.tap(it)
+            switchLanguage(bangla = true)
         }
 
         btnCancel.setOnClickListener {
@@ -1147,6 +1248,8 @@ object AppDialogs {
         }
 
         sheet.setOnDismissListener {
+            pulseAnimators.forEach { it.cancel() }
+            barAnimators.forEach { it.cancel() }
             try {
                 recognizer.destroy()
             } catch (_: Exception) {
