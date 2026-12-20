@@ -229,7 +229,29 @@ class DashboardFragment : Fragment() {
             .filter { it.isNotBlank() }
             .take(2)
             .joinToString("") { it.first().uppercase() }
-        view.findViewById<TextView>(R.id.tvHeaderAvatar).text = initials.ifEmpty { "ET" }
+        val tvAvatar = view.findViewById<TextView>(R.id.tvHeaderAvatar)
+        val ivAvatar = view.findViewById<android.widget.ImageView>(R.id.ivHeaderAvatar)
+        val layoutAvatar = view.findViewById<View>(R.id.layoutHeaderAvatar)
+        ivAvatar.clipToOutline = true
+        tvAvatar.text = initials.ifEmpty { "SS" }
+
+        val photoUri = UserManager.getProfileImageUri(requireContext())
+        var photoLoaded = false
+        if (!photoUri.isNullOrEmpty()) {
+            try {
+                ivAvatar.setImageURI(null)
+                ivAvatar.setImageURI(Uri.parse(photoUri))
+                photoLoaded = ivAvatar.drawable != null
+            } catch (_: Exception) {
+            }
+        }
+        ivAvatar.visibility = if (photoLoaded) View.VISIBLE else View.GONE
+        tvAvatar.visibility = if (photoLoaded) View.GONE else View.VISIBLE
+
+        layoutAvatar.setOnClickListener {
+            HapticHelper.tap(it)
+            (activity as? MainActivity)?.openTab(3)
+        }
 
         view.findViewById<TextView>(R.id.tvHeaderInsight).text = buildSmartInsight(all, now, hour)
     }
