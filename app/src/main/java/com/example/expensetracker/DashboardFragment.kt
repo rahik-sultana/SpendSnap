@@ -190,6 +190,7 @@ class DashboardFragment : Fragment() {
 
     private var lastDisplayedBalance: Long? = null
     private var lastAnimatedWeekSignature: String? = null
+    private var weekOffset = 0
 
     private fun attachPressBounce(target: View) {
         target.setOnTouchListener { v, event ->
@@ -412,7 +413,7 @@ class DashboardFragment : Fragment() {
         val now = Calendar.getInstance()
         val daysSinceSat = (now.get(Calendar.DAY_OF_WEEK) - Calendar.SATURDAY + 7) % 7
         val startOfWeek = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, -daysSinceSat)
+            add(Calendar.DAY_OF_YEAR, -daysSinceSat + weekOffset * 7)
             set(Calendar.HOUR_OF_DAY, 0)
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
@@ -422,6 +423,38 @@ class DashboardFragment : Fragment() {
         val dayMs = 24L * 60 * 60 * 1000
         val weekEndMs = weekStartMs + 7 * dayMs
 
+        val endCal = Calendar.getInstance().apply { timeInMillis = weekEndMs - dayMs }
+        val dayNumFmt = java.text.SimpleDateFormat("d", java.util.Locale.getDefault())
+        val monthFmt = java.text.SimpleDateFormat("MMM", java.util.Locale.getDefault())
+        val dateRangeText = if (startOfWeek.get(Calendar.MONTH) == endCal.get(Calendar.MONTH)) {
+            "${dayNumFmt.format(startOfWeek.time)}–${dayNumFmt.format(endCal.time)} ${monthFmt.format(endCal.time)}"
+        } else {
+            "${dayNumFmt.format(startOfWeek.time)} ${monthFmt.format(startOfWeek.time)}–${dayNumFmt.format(endCal.time)} ${monthFmt.format(endCal.time)}"
+        }
+
+        view.findViewById<TextView>(R.id.tvWeekTitle).text = when (weekOffset) {
+            0 -> "This week"
+            -1 -> "Last week"
+            else -> "${-weekOffset}w ago"
+        }
+        view.findViewById<TextView>(R.id.tvWeekDateRange).text = dateRangeText
+
+        val btnPrev = view.findViewById<View>(R.id.btnWeekPrev)
+        val btnNext = view.findViewById<View>(R.id.btnWeekNext)
+        btnNext.isEnabled = weekOffset < 0
+        btnNext.alpha = if (weekOffset < 0) 1f else 0.35f
+        btnPrev.setOnClickListener {
+            HapticHelper.tap(it)
+            weekOffset--
+            buildWeekChart(view, TransactionRepository.getAll(requireContext()))
+        }
+        btnNext.setOnClickListener {
+            if (weekOffset >= 0) return@setOnClickListener
+            HapticHelper.tap(it)
+            weekOffset++
+            buildWeekChart(view, TransactionRepository.getAll(requireContext()))
+        }
+
         val values = LongArray(7)
         all.filter { !it.isIncome && it.timeMillis in weekStartMs until weekEndMs }.forEach { tx ->
             val dayIndex = ((tx.timeMillis - weekStartMs) / dayMs).toInt().coerceIn(0, 6)
@@ -429,6 +462,10 @@ class DashboardFragment : Fragment() {
         }
 
         val labels = arrayOf("Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri")
+        val dayDates = Array(7) { idx ->
+            dayNumFmt.format(java.util.Date(weekStartMs + idx * dayMs))
+        }
+        val dayFullFmt = java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault())
         val totalWeek = values.sum()
         val maxValue = (values.maxOrNull() ?: 0L).coerceAtLeast(1L).toFloat()
 
@@ -439,20 +476,21 @@ class DashboardFragment : Fragment() {
         val maxHeight = 96 * density
         val minBarHeight = (7 * density).toInt()
         val barGap = (5 * density).toInt()
-        var selectedBarIndex: Int? = daysSinceSat
+        var selectedBarIndex: Int? = if (weekOffset == 0) daysSinceSat else null
 
         fun updateHeader() {
             val sel = selectedBarIndex
             if (sel != null) {
-                tvWeekTotal.text = "${labels[sel]} · ${Format.taka(values[sel])}"
+                val dateStr = dayFullFmt.format(java.util.Date(weekStartMs + sel * dayMs))
+                tvWeekTotal.text = "${labels[sel]}, $dateStr · ${Format.taka(values[sel])}"
                 tvWeekTotal.setTextColor(ContextCompat.getColor(requireContext(), R.color.accent_text))
             } else {
-                tvWeekTotal.text = "Week · ${Format.taka(totalWeek)}"
+                tvWeekTotal.text = "Total · ${Format.taka(totalWeek)}"
                 tvWeekTotal.setTextColor(ContextCompat.getColor(requireContext(), R.color.text_secondary))
             }
         }
 
-        val weekSig = values.joinToString(",")
+        val weekSig = "$weekOffset:${values.joinToString(",")}"
         val shouldAnimateBars = lastAnimatedWeekSignature != weekSig
         lastAnimatedWeekSignature = weekSig
 
@@ -544,9 +582,10 @@ class DashboardFragment : Fragment() {
                         marginEnd = (3 * density).toInt()
                     }
                     gravity = Gravity.CENTER
-                    text = labels[index]
-                    textSize = 11f
-                    setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
+                    text = "${labels[index]}\n${dayDates[index]}"
+                    textSize = 10.5f
+                    setLineSpacing(0f, 1.05f)
+                    setPadding(0, (3 * density).toInt(), 0, (3 * density).toInt())
                     if (isSelected) {
                         val pillBg = android.graphics.drawable.GradientDrawable().apply {
                             setColor(ContextCompat.getColor(requireContext(), R.color.bg_card))
