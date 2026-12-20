@@ -261,8 +261,8 @@ class DashboardFragment : Fragment() {
             }
         }
 
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
-        val budgetUsedPct = ((monthExpense * 100) / budget).toInt()
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext(), all)
+        val budgetUsedPct = UserManager.resolveBudgetUsagePct(monthExpense, budget)
         val remainingBudget = (budget - monthExpense).coerceAtLeast(0L)
         val dailySafe = (remainingBudget / daysLeft).coerceAtLeast(0L)
         val topTodayCategory = todayCategories.maxByOrNull { it.value }?.key
@@ -312,9 +312,10 @@ class DashboardFragment : Fragment() {
         val expense = monthTx.filter { !it.isIncome }.sumOf { it.amount }
         val balance = income - expense
 
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
-        val usedPct = ((expense * 100) / budget).toInt()
-        view.findViewById<TextView>(R.id.tvHeroBudgetPill).text = "$usedPct% budget"
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext(), all)
+        val usedPct = UserManager.resolveBudgetUsagePct(expense, budget)
+        view.findViewById<TextView>(R.id.tvHeroBudgetPill).text =
+            if (budget > 0L) "$usedPct% budget" else "No income"
 
         val balanceText = if (balance < 0) "− ${Format.taka(abs(balance))}" else Format.taka(balance)
         view.findViewById<TextView>(R.id.tvTotalBalance).text = limeCurrency(balanceText)
@@ -543,13 +544,26 @@ class DashboardFragment : Fragment() {
 
         view.findViewById<View>(R.id.tvHeroBudgetPill).setOnClickListener {
             HapticHelper.tap(it)
-            val budget = UserManager.getMonthlyBudget(requireContext())
+            val budget = UserManager.getEffectiveMonthlyBudget(requireContext())
             val spent = currentMonthExpenses()
-            val pct = if (budget > 0) ((spent * 100) / budget).toInt() else 0
+            val pct = UserManager.resolveBudgetUsagePct(spent, budget)
+            val sub = if (budget > 0L) {
+                "Spent ${Format.taka(spent)} of ${Format.taka(budget)} ($pct%)"
+            } else {
+                "Auto budget uses your monthly income"
+            }
             AppDialogs.showBudgetDialog(
                 context = requireContext(),
-                currentBudget = budget,
-                subtitle = "Spent ${Format.taka(spent)} of ${Format.taka(budget)} ($pct%)"
+                currentBudget = if (budget > 0L) budget else UserManager.getMonthlyBudget(requireContext()),
+                subtitle = sub,
+                onUseAutoIncome = {
+                    refreshData(view)
+                    AppFeedback.show(
+                        requireActivity(),
+                        "Budget set to Auto (Monthly Income)",
+                        AppFeedback.Tone.SUCCESS
+                    )
+                }
             ) { newBudget ->
                 UserManager.saveMonthlyBudget(requireContext(), newBudget)
                 CloudSyncManager.saveProfile(UserManager.getUserName(requireContext()), newBudget)

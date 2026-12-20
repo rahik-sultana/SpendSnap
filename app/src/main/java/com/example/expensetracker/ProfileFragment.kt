@@ -259,15 +259,31 @@ class ProfileFragment : Fragment() {
 
         // Monthly budget dialog
         fun updateBudgetLabel() {
-            val budget = UserManager.getMonthlyBudget(requireContext())
-            tvProfileBudgetValue.text = "${Format.taka(budget)} ›"
+            val budget = UserManager.getEffectiveMonthlyBudget(requireContext())
+            tvProfileBudgetValue.text = if (UserManager.isAutoBudgetFromIncome(requireContext())) {
+                "Auto (${Format.taka(budget)}) ›"
+            } else {
+                "${Format.taka(budget)} ›"
+            }
         }
         updateBudgetLabel()
 
         rowMonthlyBudget.setOnClickListener {
             HapticHelper.tap(rowMonthlyBudget)
-            val currentBudget = UserManager.getMonthlyBudget(requireContext())
-            AppDialogs.showBudgetDialog(requireContext(), currentBudget) { newBudget ->
+            val currentBudget = UserManager.getEffectiveMonthlyBudget(requireContext())
+            AppDialogs.showBudgetDialog(
+                context = requireContext(),
+                currentBudget = if (currentBudget > 0L) currentBudget else UserManager.getMonthlyBudget(requireContext()),
+                onUseAutoIncome = {
+                    updateBudgetLabel()
+                    refreshStats()
+                    AppFeedback.show(
+                        requireActivity(),
+                        "Budget set to Auto (Monthly Income)",
+                        AppFeedback.Tone.SUCCESS
+                    )
+                }
+            ) { newBudget ->
                 UserManager.saveMonthlyBudget(requireContext(), newBudget)
                 updateBudgetLabel()
                 refreshStats()
@@ -482,8 +498,8 @@ class ProfileFragment : Fragment() {
             }
         }
 
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
-        val usedPercent = ((monthExpense * 100) / budget).toInt()
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext(), transactions)
+        val usedPercent = UserManager.resolveBudgetUsagePct(monthExpense, budget)
         tvStatBudgetUsed.text = "$usedPercent%"
 
         val net = totalIncome - totalExpense

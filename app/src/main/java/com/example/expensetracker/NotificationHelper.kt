@@ -72,11 +72,12 @@ object NotificationHelper {
         val monthKey = "$year-$month"
         if (UserManager.getLastBudgetAlertMonth(context) == monthKey) return
 
-        val budget = UserManager.getMonthlyBudget(context)
+        val all = TransactionRepository.getAll(context)
+        val budget = UserManager.getEffectiveMonthlyBudget(context, all)
         if (budget <= 0L) return
 
         val txCal = Calendar.getInstance()
-        val monthExpense = TransactionRepository.getAll(context)
+        val monthExpense = all
             .filter { !it.isIncome }
             .filter {
                 txCal.timeInMillis = it.timeMillis
@@ -84,7 +85,7 @@ object NotificationHelper {
             }
             .sumOf { it.amount }
 
-        val percent = ((monthExpense * 100) / budget).toInt()
+        val percent = UserManager.resolveBudgetUsagePct(monthExpense, budget)
         if (percent < 80) return
 
         UserManager.setLastBudgetAlertMonth(context, monthKey)

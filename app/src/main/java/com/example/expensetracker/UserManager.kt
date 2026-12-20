@@ -3,6 +3,7 @@ package com.example.expensetracker
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.appcompat.app.AppCompatDelegate
+import java.util.Calendar
 
 /**
  * UserManager manages saving and retrieving user profile data and theme settings
@@ -16,6 +17,7 @@ object UserManager {
     private const val KEY_PROFILE_IMAGE_URI = "profile_image_uri"
     private const val KEY_IS_DARK_MODE = "is_dark_mode"
     private const val KEY_MONTHLY_BUDGET = "monthly_budget"
+    private const val KEY_AUTO_BUDGET_FROM_INCOME = "auto_budget_from_income"
     private const val KEY_DAILY_REMINDER = "daily_reminder_enabled"
     private const val KEY_HAPTIC_ENABLED = "haptic_enabled"
     private const val KEY_MFS_AUTO_DETECT = "mfs_auto_detect_enabled"
@@ -113,6 +115,49 @@ object UserManager {
 
     fun saveMonthlyBudget(context: Context, budget: Long) {
         getPrefs(context).edit().putLong(KEY_MONTHLY_BUDGET, budget).apply()
+    }
+
+    fun isAutoBudgetFromIncome(context: Context): Boolean {
+        return getPrefs(context).getBoolean(KEY_AUTO_BUDGET_FROM_INCOME, true)
+    }
+
+    fun setAutoBudgetFromIncome(context: Context, enabled: Boolean) {
+        getPrefs(context).edit().putBoolean(KEY_AUTO_BUDGET_FROM_INCOME, enabled).apply()
+    }
+
+    fun resolveEffectiveBudget(
+        isAutoFromIncome: Boolean,
+        customBudget: Long,
+        monthIncome: Long
+    ): Long {
+        return if (isAutoFromIncome) monthIncome.coerceAtLeast(0L) else customBudget.coerceAtLeast(0L)
+    }
+
+    fun resolveBudgetUsagePct(expense: Long, budget: Long): Int {
+        if (budget <= 0L) return 0
+        return ((expense * 100) / budget).toInt()
+    }
+
+    fun getEffectiveMonthlyBudget(
+        context: Context,
+        transactions: List<Transaction>? = null
+    ): Long {
+        val auto = isAutoBudgetFromIncome(context)
+        if (!auto) return getMonthlyBudget(context)
+        val all = transactions ?: TransactionRepository.getAll(context)
+        val now = Calendar.getInstance()
+        val m = now.get(Calendar.MONTH)
+        val y = now.get(Calendar.YEAR)
+        val cal = Calendar.getInstance()
+        var monthIncome = 0L
+        for (tx in all) {
+            if (!tx.isIncome) continue
+            cal.timeInMillis = tx.timeMillis
+            if (cal.get(Calendar.MONTH) == m && cal.get(Calendar.YEAR) == y) {
+                monthIncome += tx.amount
+            }
+        }
+        return resolveEffectiveBudget(isAutoFromIncome = true, customBudget = getMonthlyBudget(context), monthIncome = monthIncome)
     }
 
     fun isDailyReminderEnabled(context: Context): Boolean {

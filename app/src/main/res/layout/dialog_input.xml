@@ -79,6 +79,21 @@
         android:orientation="horizontal">
 
         <TextView
+            android:id="@+id/chipAutoIncome"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"
+            android:background="@drawable/bg_tab_inactive"
+            android:clickable="true"
+            android:focusable="true"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="6dp"
+            android:text="Auto (Income)"
+            android:textColor="@color/accent_text"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/chip20k"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"

@@ -287,6 +287,7 @@ object AppDialogs {
         context: Context,
         currentBudget: Long,
         subtitle: String? = null,
+        onUseAutoIncome: (() -> Unit)? = null,
         onSave: (Long) -> Unit
     ) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_input, null)
@@ -306,6 +307,15 @@ object AppDialogs {
         etInput.setText(currentBudget.toString())
         etInput.setSelection(etInput.text.length)
 
+        view.findViewById<TextView>(R.id.chipAutoIncome).setOnClickListener {
+            UserManager.setAutoBudgetFromIncome(context, true)
+            dialog.dismiss()
+            if (onUseAutoIncome != null) {
+                onUseAutoIncome()
+            } else {
+                onSave(UserManager.getEffectiveMonthlyBudget(context))
+            }
+        }
         view.findViewById<TextView>(R.id.chip20k).setOnClickListener {
             etInput.setText("20000")
             etInput.setSelection(etInput.text.length)
@@ -323,6 +333,7 @@ object AppDialogs {
         btnSave.setOnClickListener {
             val amount = etInput.text.toString().trim().replace(",", "").toLongOrNull()
             if (amount != null && amount > 0) {
+                UserManager.setAutoBudgetFromIncome(context, false)
                 dialog.dismiss()
                 onSave(amount)
             } else {

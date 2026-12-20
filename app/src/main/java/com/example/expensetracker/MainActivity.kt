@@ -186,13 +186,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkBudgetBannerOnLaunch() {
-        val budget = UserManager.getMonthlyBudget(this)
+        val all = TransactionRepository.getAll(this)
+        val budget = UserManager.getEffectiveMonthlyBudget(this, all)
         if (budget <= 0L) return
         val now = Calendar.getInstance()
         val m = now.get(Calendar.MONTH)
         val y = now.get(Calendar.YEAR)
         val txCal = Calendar.getInstance()
-        val spent = TransactionRepository.getAll(this)
+        val spent = all
             .filter { !it.isIncome }
             .filter {
                 txCal.timeInMillis = it.timeMillis
@@ -200,7 +201,7 @@ class MainActivity : AppCompatActivity() {
             }
             .sumOf { it.amount }
 
-        val pct = ((spent * 100) / budget).toInt()
+        val pct = UserManager.resolveBudgetUsagePct(spent, budget)
         if (pct >= 80) {
             showBanner(
                 tone = BannerTone.WARN,

@@ -44,8 +44,19 @@ class NotificationsFragment : Fragment() {
 
         view.findViewById<View>(R.id.cardBudgetLeft).setOnClickListener {
             HapticHelper.tap(it)
-            val current = UserManager.getMonthlyBudget(requireContext())
-            AppDialogs.showBudgetDialog(requireContext(), current) { newBudget ->
+            val current = UserManager.getEffectiveMonthlyBudget(requireContext())
+            AppDialogs.showBudgetDialog(
+                context = requireContext(),
+                currentBudget = if (current > 0L) current else UserManager.getMonthlyBudget(requireContext()),
+                onUseAutoIncome = {
+                    renderPeriod(view)
+                    AppFeedback.show(
+                        requireActivity(),
+                        "Budget set to Auto (Monthly Income)",
+                        AppFeedback.Tone.SUCCESS
+                    )
+                }
+            ) { newBudget ->
                 UserManager.saveMonthlyBudget(requireContext(), newBudget)
                 CloudSyncManager.saveProfile(UserManager.getUserName(requireContext()), newBudget)
                 renderPeriod(view)
@@ -122,11 +133,15 @@ class NotificationsFragment : Fragment() {
         val pbBudget = view.findViewById<ProgressBar>(R.id.pbAnalyticsBudget)
 
         val monthSpent = filterExpensesForPeriod(1).sumOf { it.amount }
-        val budget = UserManager.getMonthlyBudget(requireContext()).coerceAtLeast(1L)
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext())
         val budgetLeft = budget - monthSpent
-        val usedPct = ((monthSpent * 100) / budget).toInt().coerceIn(0, 100)
+        val usedPct = UserManager.resolveBudgetUsagePct(monthSpent, budget).coerceIn(0, 100)
 
-        tvBudgetSub.text = "${Format.taka(monthSpent)} / ${Format.taka(budget)} ›"
+        tvBudgetSub.text = if (budget > 0L) {
+            "${Format.taka(monthSpent)} / ${Format.taka(budget)} ›"
+        } else {
+            "${Format.taka(monthSpent)} · Auto (Income) ›"
+        }
         pbBudget.progress = usedPct
         val barColor = when {
             usedPct >= 100 -> R.color.expense
