@@ -347,7 +347,16 @@ class ProfileFragment : Fragment() {
 
         rowExportCsv.setOnClickListener {
             HapticHelper.tap(rowExportCsv)
-            exportTransactionsCsv()
+            val transactions = TransactionRepository.getAll(requireContext())
+            if (transactions.isEmpty()) {
+                AppFeedback.show(requireActivity(), "No transactions to export yet")
+                return@setOnClickListener
+            }
+            AppDialogs.showExportFormatSheet(
+                context = requireContext(),
+                onExportPdf = { exportTransactions(transactions, asPdf = true) },
+                onExportCsv = { exportTransactions(transactions, asPdf = false) }
+            )
         }
         rowPrivacyPolicy.setOnClickListener {
             HapticHelper.tap(rowPrivacyPolicy)
@@ -518,41 +527,46 @@ class ProfileFragment : Fragment() {
         }
     }
 
-    private fun exportTransactionsCsv() {
-        val transactions = TransactionRepository.getAll(requireContext())
-        if (transactions.isEmpty()) {
-            AppFeedback.show(requireActivity(), "No transactions to export yet")
-            return
-        }
-
+    private fun exportTransactions(transactions: List<Transaction>, asPdf: Boolean) {
         try {
             val exportsDir = File(requireContext().cacheDir, "exports").apply { mkdirs() }
             val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-            val csvFile = File(exportsDir, "SpendSnap_$stamp.csv")
-            val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
-
-            csvFile.bufferedWriter().use { out ->
-                out.appendLine("ID,Date,Title,Category,Type,Amount (BDT)")
-                for (tx in transactions) {
-                    val date = dateFmt.format(Date(tx.timeMillis))
-                    val safeTitle = "\"${tx.title.replace("\"", "\"\"")}\""
-                    val type = if (tx.isIncome) "Income" else "Expense"
-                    out.appendLine("${tx.id},$date,$safeTitle,${tx.category.label},$type,${tx.amount}")
+            val outFile = if (asPdf) {
+                File(exportsDir, "SpendSnap_$stamp.pdf").also { file ->
+                    TransactionPdfExporter.exportToFile(
+                        transactions = transactions,
+                        userName = UserManager.getUserName(requireContext()),
+                        outFile = file
+                    )
+                }
+            } else {
+                File(exportsDir, "SpendSnap_$stamp.csv").also { csvFile ->
+                    val dateFmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
+                    csvFile.bufferedWriter().use { out ->
+                        out.appendLine("ID,Date,Title,Category,Type,Amount (BDT)")
+                        for (tx in transactions) {
+                            val date = dateFmt.format(Date(tx.timeMillis))
+                            val safeTitle = "\"${tx.title.replace("\"", "\"\"")}\""
+                            val type = if (tx.isIncome) "Income" else "Expense"
+                            out.appendLine("${tx.id},$date,$safeTitle,${tx.category.label},$type,${tx.amount}")
+                        }
+                    }
                 }
             }
 
             val uri = FileProvider.getUriForFile(
                 requireContext(),
                 "${requireContext().packageName}.fileprovider",
-                csvFile
+                outFile
             )
             val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
+                type = if (asPdf) "application/pdf" else "text/csv"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "SpendSnap Transactions ($stamp)")
+                putExtra(Intent.EXTRA_SUBJECT, "SpendSnap Statement ($stamp)")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(shareIntent, "Export SpendSnap CSV"))
+            val chooserTitle = if (asPdf) "Export SpendSnap PDF" else "Export SpendSnap CSV"
+            startActivity(Intent.createChooser(shareIntent, chooserTitle))
         } catch (e: Exception) {
             AppFeedback.show(requireActivity(), e.localizedMessage ?: "Export failed", AppFeedback.Tone.ERROR)
         }

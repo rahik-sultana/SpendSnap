@@ -678,7 +678,7 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Export transactions (CSV)"
+                        android:text="Export transactions"
                         android:textColor="@color/text_primary"
                         android:textSize="14.5sp"
                         android:textStyle="bold" />
@@ -687,7 +687,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="2dp"
-                        android:text="Share or save your history as a spreadsheet"
+                        android:text="Share PDF statement or CSV spreadsheet"
                         android:textColor="@color/text_secondary"
                         android:textSize="11.5sp" />
                 </LinearLayout>

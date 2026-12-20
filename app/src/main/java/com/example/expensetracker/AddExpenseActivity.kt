@@ -11,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
@@ -156,6 +158,10 @@ class AddExpenseActivity : AppCompatActivity() {
 
         val iconOther = findViewById<ImageView>(R.id.iconOther)
         val btnPickCustomIcon = findViewById<ImageView>(R.id.btnPickCustomIcon)
+        var userPickedCategory = false
+        var userPickedIcon = false
+        val iconLookupHandler = Handler(Looper.getMainLooper())
+        var pendingIconLookup: Runnable? = null
 
         fun applyCustomIconPreview(key: String?) {
             SmartIconResolver.bindKeyPreview(btnPickCustomIcon, this, key, R.color.accent_text)
@@ -282,6 +288,7 @@ class AddExpenseActivity : AppCompatActivity() {
         categories.forEachIndexed { index, (tile, _, textPair) ->
             tile.setOnClickListener {
                 HapticHelper.tap(tile)
+                userPickedCategory = true
                 if (selectedType == "INCOME") {
                     selectedIncomeIndex = index
                     renderGrid()
@@ -306,16 +313,73 @@ class AddExpenseActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
+                val raw = s?.toString().orEmpty()
+                val noteText = raw.trim()
+
+                if (!userPickedCategory && selectedType != "INCOME") {
+                    val suggested = SmartIconResolver.suggestCategory(noteText)
+                    if (suggested != null && suggested != selectedCategory) {
+                        selectedCategory = suggested
+                        renderGrid()
+                    }
+                }
+
+                if (!userPickedIcon) {
+                    pendingIconLookup?.let { iconLookupHandler.removeCallbacks(it) }
+                    val localMatch = SmartIconResolver.matchLocal(noteText, selectedCategory)
+                    if (localMatch != null) {
+                        pendingCustomIconKey = null
+                        SmartIconResolver.bindMatchPreview(btnPickCustomIcon, this@AddExpenseActivity, localMatch)
+                    } else if (noteText.isEmpty()) {
+                        pendingCustomIconKey = null
+                        applyCustomIconPreview(null)
+                    } else {
+                        pendingCustomIconKey = null
+                        // Layer 3 safe fallback: show selected category icon while AI resolves
+                        SmartIconResolver.bindMatchPreview(
+                            btnPickCustomIcon,
+                            this@AddExpenseActivity,
+                            SmartIconResolver.LocalMatch(
+                                selectedCategory.icon,
+                                SmartIconResolver.categoryColorRes(selectedCategory)
+                            )
+                        )
+                        if (noteText.length >= 3) {
+                            val query = noteText
+                            val task = Runnable {
+                                SmartIconResolver.classifyAndResolveIconAsync(applicationContext, query) { ai ->
+                                    if (isFinishing || isDestroyed || etNote.text.toString().trim() != query) {
+                                        return@classifyAndResolveIconAsync
+                                    }
+                                    if (!userPickedCategory && selectedType != "INCOME" && ai?.category != null) {
+                                        selectedCategory = ai.category
+                                        renderGrid()
+                                    }
+                                    if (!userPickedIcon && ai?.iconKey != null) {
+                                        pendingCustomIconKey = ai.iconKey
+                                        applyCustomIconPreview(ai.iconKey)
+                                        updateOtherLiveIcon(query)
+                                    }
+                                }
+                            }
+                            pendingIconLookup = task
+                            iconLookupHandler.postDelayed(task, 500L)
+                        }
+                    }
+                }
+
                 if ((selectedType == "INCOME" && selectedIncomeIndex == 7) ||
                     (selectedType != "INCOME" && selectedCategory == Category.OTHER)
                 ) {
-                    updateOtherLiveIcon(s?.toString().orEmpty())
+                    updateOtherLiveIcon(raw)
                 }
             }
         })
 
         btnPickCustomIcon.setOnClickListener {
             AppDialogs.showIconPickerSheet(this) { key ->
+                userPickedIcon = true
+                pendingIconLookup?.let { iconLookupHandler.removeCallbacks(it) }
                 pendingCustomIconKey = key
                 applyCustomIconPreview(key)
                 updateOtherLiveIcon(etNote.text.toString())
@@ -348,14 +412,29 @@ class AddExpenseActivity : AppCompatActivity() {
 
         // Save / Update Button -> Persist to SQLite database
         val etBigAmount = findViewById<EditText>(R.id.etBigAmount)
+        val layoutAmountHero = findViewById<View>(R.id.layoutAmountHero)
+        val tvAmountError = findViewById<TextView>(R.id.tvAmountError)
+        etBigAmount.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val entered = s?.toString()?.trim()?.toLongOrNull()
+                if (entered != null && entered > 0L && tvAmountError.visibility == View.VISIBLE) {
+                    tvAmountError.visibility = View.GONE
+                }
+            }
+        })
         val tvTitle = findViewById<TextView>(R.id.tvAddTxTitle)
 
         editTxId = intent.getLongExtra(EXTRA_EDIT_TX_ID, -1L)
         if (editTxId > 0L) {
             val existing = TransactionRepository.getById(this, editTxId)
             if (existing != null) {
+                userPickedCategory = true
                 tvTitle.text = "Edit Transaction"
                 etBigAmount.setText(existing.amount.toString())
+                pendingCustomIconKey = SmartIconResolver.getCustomIconKey(this, editTxId)
+                userPickedIcon = pendingCustomIconKey != null
                 etNote.setText(existing.title)
                 if (existing.isIncome) {
                     val idx = incomeSources.indexOfFirst {
@@ -371,8 +450,9 @@ class AddExpenseActivity : AppCompatActivity() {
                 }
                 calendar.timeInMillis = existing.timeMillis
                 tvSelectedDate.text = dateFormat.format(calendar.time)
-                pendingCustomIconKey = SmartIconResolver.getCustomIconKey(this, editTxId)
-                applyCustomIconPreview(pendingCustomIconKey)
+                if (pendingCustomIconKey != null) {
+                    applyCustomIconPreview(pendingCustomIconKey)
+                }
                 renderGrid()
             } else {
                 editTxId = -1L
@@ -611,7 +691,17 @@ class AddExpenseActivity : AppCompatActivity() {
             HapticHelper.confirm(it)
             val amount = etBigAmount.text.toString().trim().toLongOrNull()
             if (amount == null || amount <= 0) {
-                etBigAmount.error = "Please enter a valid amount"
+                HapticHelper.tap(etBigAmount)
+                tvAmountError.alpha = 0f
+                tvAmountError.visibility = View.VISIBLE
+                tvAmountError.animate().alpha(1f).setDuration(180).start()
+                layoutAmountHero.animate().cancel()
+                layoutAmountHero.translationX = 0f
+                android.animation.ObjectAnimator.ofFloat(
+                    layoutAmountHero,
+                    View.TRANSLATION_X,
+                    0f, -14f, 14f, -10f, 10f, -5f, 5f, 0f
+                ).setDuration(320).start()
                 etBigAmount.requestFocus()
                 return@setOnClickListener
             }
@@ -648,8 +738,17 @@ class AddExpenseActivity : AppCompatActivity() {
                     isIncome = isIncome,
                     timeMillis = calendar.timeInMillis
                 )
-                if (newId > 0L && pendingCustomIconKey != null) {
-                    SmartIconResolver.setCustomIconKey(this, newId, pendingCustomIconKey)
+                if (newId > 0L) {
+                    if (pendingCustomIconKey != null) {
+                        SmartIconResolver.setCustomIconKey(this, newId, pendingCustomIconKey)
+                    } else {
+                        SmartIconResolver.autoAssignIconForTransaction(
+                            applicationContext,
+                            newId,
+                            title,
+                            categoryToSave
+                        ) {}
+                    }
                 }
                 NotificationHelper.checkAndNotifyBudget(this)
                 Toast.makeText(this, "Saved ${Format.taka(amount)}", Toast.LENGTH_SHORT).show()

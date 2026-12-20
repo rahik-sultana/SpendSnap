@@ -278,7 +278,7 @@
                 android:orientation="horizontal" />
         </LinearLayout>
 
-        <!-- Quick actions (all 4 dark obsidian tiles with lime icons, matching HTML) -->
+        <!-- Quick actions (primary lime Add + 3 dark glass tiles with unified stroke icons) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -289,14 +289,13 @@
                 android:id="@+id/btnQuickAdd"
                 style="@style/QuickAction">
 
-                <TextView
+                <ImageView
                     android:id="@+id/iconQuickAdd"
                     style="@style/QuickActionIcon"
-                    android:fontFamily="sans-serif-black"
-                    android:padding="0dp"
-                    android:text="৳"
-                    android:textColor="@color/accent_text"
-                    android:textSize="20sp" />
+                    android:background="@drawable/bg_quick_tile_primary"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_quick_add"
+                    app:tint="@color/on_lime" />
 
                 <TextView
                     style="@style/QuickActionLabel"
@@ -311,7 +310,7 @@
                     android:id="@+id/iconQuickAiScan"
                     style="@style/QuickActionIcon"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_camera"
+                    android:src="@drawable/ic_quick_scan"
                     app:tint="@color/accent_text" />
 
                 <TextView
@@ -327,7 +326,7 @@
                     android:id="@+id/iconQuickVoice"
                     style="@style/QuickActionIcon"
                     android:importantForAccessibility="no"
-                    android:src="@drawable/ic_mic"
+                    android:src="@drawable/ic_quick_voice"
                     app:tint="@color/accent_text" />
 
                 <TextView
