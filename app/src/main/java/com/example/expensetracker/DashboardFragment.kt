@@ -489,19 +489,40 @@ class DashboardFragment : Fragment() {
     // ---- Quick actions --------------------------------------------------------------------
 
     private fun bindQuickActions(view: View) {
+        fun openTypeSheet(isIncome: Boolean) {
+            val now = Calendar.getInstance()
+            val m = now.get(Calendar.MONTH)
+            val y = now.get(Calendar.YEAR)
+            val monthName = java.text.SimpleDateFormat("MMMM", java.util.Locale.getDefault()).format(now.time)
+            val list = TransactionRepository.getAll(requireContext())
+                .filter { tx ->
+                    val cal = Calendar.getInstance().apply { timeInMillis = tx.timeMillis }
+                    tx.isIncome == isIncome && cal.get(Calendar.MONTH) == m && cal.get(Calendar.YEAR) == y
+                }
+                .sortedByDescending { it.timeMillis }
+
+            AppDialogs.showTypeTransactionsSheet(
+                context = requireContext(),
+                isIncome = isIncome,
+                monthLabel = monthName,
+                transactions = list,
+                onTxClick = { tx -> showTransactionActions(view, tx) },
+                onAddClick = {
+                    startActivity(
+                        Intent(requireContext(), AddExpenseActivity::class.java)
+                            .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, if (isIncome) "INCOME" else "EXPENSE")
+                    )
+                }
+            )
+        }
+
         view.findViewById<View>(R.id.chipIncome).setOnClickListener {
             HapticHelper.tap(it)
-            startActivity(
-                Intent(requireContext(), AddExpenseActivity::class.java)
-                    .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, "INCOME")
-            )
+            openTypeSheet(isIncome = true)
         }
         view.findViewById<View>(R.id.chipExpenses).setOnClickListener {
             HapticHelper.tap(it)
-            startActivity(
-                Intent(requireContext(), AddExpenseActivity::class.java)
-                    .putExtra(AddExpenseActivity.EXTRA_INITIAL_TYPE, "EXPENSE")
-            )
+            openTypeSheet(isIncome = false)
         }
         view.findViewById<View>(R.id.btnQuickAdd).setOnClickListener {
             HapticHelper.tap(it)

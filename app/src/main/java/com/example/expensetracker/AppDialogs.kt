@@ -608,51 +608,107 @@ object AppDialogs {
         onTxClick: (Transaction) -> Unit,
         onAddForDay: () -> Unit
     ) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_day_tx_sheet, null)
-        val sheet = createEdgeToEdgeSheet(context, view)
-
         val dayName = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(dayStartMillis))
         val dateText = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(dayStartMillis))
         val spent = transactions.filter { !it.isIncome }.sumOf { it.amount }
+        val totalText = if (spent > 0L) "Spent ${Format.taka(spent)}" else Format.taka(0)
+        val totalColorRes = if (spent > 0L) R.color.expense else R.color.text_secondary
 
-        view.findViewById<TextView>(R.id.tvDaySheetTitle).text = dayName
-        view.findViewById<TextView>(R.id.tvDaySheetDate).text = dateText
+        showTransactionListSheet(
+            context = context,
+            title = dayName,
+            subtitle = dateText,
+            totalText = totalText,
+            totalColorRes = totalColorRes,
+            emptyText = "No transactions on $dayName.",
+            addButtonText = "Add for $shortDayLabel",
+            transactions = transactions,
+            showDayInRows = false,
+            onTxClick = onTxClick,
+            onAddClick = onAddForDay
+        )
+    }
+
+    fun showTypeTransactionsSheet(
+        context: Context,
+        isIncome: Boolean,
+        monthLabel: String,
+        transactions: List<Transaction>,
+        onTxClick: (Transaction) -> Unit,
+        onAddClick: () -> Unit
+    ) {
+        val total = transactions.sumOf { it.amount }
+        val title = if (isIncome) "$monthLabel Income" else "$monthLabel Expenses"
+        val countLabel = if (transactions.size == 1) "1 entry" else "${transactions.size} entries"
+        val totalText = if (isIncome) "+${Format.taka(total)}" else "−${Format.taka(total)}"
+        val totalColorRes = if (isIncome) R.color.income else R.color.expense
+        val emptyText = if (isIncome) "No income logged in $monthLabel." else "No expenses logged in $monthLabel."
+        val addLabel = if (isIncome) "+ Add Income" else "+ Add Expense"
+
+        showTransactionListSheet(
+            context = context,
+            title = title,
+            subtitle = countLabel,
+            totalText = totalText,
+            totalColorRes = totalColorRes,
+            emptyText = emptyText,
+            addButtonText = addLabel,
+            transactions = transactions,
+            showDayInRows = true,
+            onTxClick = onTxClick,
+            onAddClick = onAddClick
+        )
+    }
+
+    private fun showTransactionListSheet(
+        context: Context,
+        title: String,
+        subtitle: String,
+        totalText: String,
+        @ColorRes totalColorRes: Int,
+        emptyText: String,
+        addButtonText: String,
+        transactions: List<Transaction>,
+        showDayInRows: Boolean,
+        onTxClick: (Transaction) -> Unit,
+        onAddClick: () -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_day_tx_sheet, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        view.findViewById<TextView>(R.id.tvDaySheetTitle).text = title
+        view.findViewById<TextView>(R.id.tvDaySheetDate).text = subtitle
 
         val tvTotal = view.findViewById<TextView>(R.id.tvDaySheetTotal)
-        if (spent > 0L) {
-            tvTotal.text = "Spent ${Format.taka(spent)}"
-            tvTotal.setTextColor(ContextCompat.getColor(context, R.color.expense))
-        } else {
-            tvTotal.text = Format.taka(0)
-            tvTotal.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-        }
+        tvTotal.text = totalText
+        tvTotal.setTextColor(ContextCompat.getColor(context, totalColorRes))
 
         val rv = view.findViewById<RecyclerView>(R.id.rvDaySheetTransactions)
         val tvEmpty = view.findViewById<TextView>(R.id.tvDaySheetEmpty)
         if (transactions.isEmpty()) {
             rv.visibility = View.GONE
             tvEmpty.visibility = View.VISIBLE
-            tvEmpty.text = "No transactions on $dayName."
+            tvEmpty.text = emptyText
         } else {
             rv.visibility = View.VISIBLE
             tvEmpty.visibility = View.GONE
-            val dayAdapter = TransactionAdapter(
-                showDay = false,
+            val listAdapter = TransactionAdapter(
+                showDay = showDayInRows,
                 onClick = { tx ->
                     sheet.dismiss()
                     onTxClick(tx)
                 }
             )
             rv.layoutManager = LinearLayoutManager(context)
-            rv.adapter = dayAdapter
-            dayAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
+            rv.adapter = listAdapter
+            listAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
         }
 
         val btnAdd = view.findViewById<TextView>(R.id.btnDaySheetAdd)
-        btnAdd.text = "Add for $shortDayLabel"
+        btnAdd.text = addButtonText
         btnAdd.setOnClickListener {
             sheet.dismiss()
-            onAddForDay()
+            onAddClick()
         }
 
         sheet.show()
