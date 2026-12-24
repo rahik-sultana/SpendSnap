@@ -121,6 +121,8 @@ Development is progressing with modern UI/UX overhaul:
   - **Weekly Chart & Day Sheet (`DashboardFragment`):** Sat–Fri 3-tier weekly spending bar chart with week date-range switcher, tap-to-inspect `DayTransactionsSheet` (`dialog_day_tx_sheet.xml`), and direct add-for-day support.
   - **Edit Mode & Smart Icons (`AddExpenseActivity`, `SmartIconResolver`, `LucideVectorDrawable`):** Edit existing transactions (`EXTRA_EDIT_TX_ID`), offline keyword vector matching, searchable online Lucide + Tabler icon picker (`dialog_icon_picker_sheet.xml`), and Transaction Actions sheet (`dialog_tx_actions_sheet.xml`).
   - **Export, Cloud & Release (`v1.0.1`):** PDF & CSV export, Cloud Firestore avatar sync, GitHub Release auto-updater, Firebase App Check, and ProGuard R8 release rules.
+- **History Quick Reset (`HistoryFragment`):** Added a soft-rose trash icon button (`btnHistoryReset`) on the right side of the filter chip row, triggering `AppDialogs.showResetDialog` to reset all local data and return to `WelcomeActivity`.
+- **Dedicated Settings Screen (`SettingsActivity` & `ProfileFragment`):** Moved `PREFERENCES`, `DATA` (Export PDF/CSV, Quick guide, Privacy), `Delete account` (always visible for both signed-in and Guest users), and `Reset all data` into a dedicated `SettingsActivity` opened from a clean `Settings ›` card in `ProfileFragment`.
 
 ## 11. Golden Rule
 My confirmed requirements are the source of truth.
