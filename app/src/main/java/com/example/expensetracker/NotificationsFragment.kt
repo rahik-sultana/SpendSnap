@@ -28,6 +28,7 @@ class NotificationsFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         view.applySystemBarInsets()
+        (activity as? MainActivity)?.attachNavAutoHide(view)
 
         val tabWeek = view.findViewById<TextView>(R.id.tabWeek)
         val tabMonth = view.findViewById<TextView>(R.id.tabMonth)
@@ -36,14 +37,27 @@ class NotificationsFragment : Fragment() {
 
         tabs.forEach { (tab, index) ->
             tab.setOnClickListener {
+                HapticHelper.tap(tab)
                 selectedPeriod = index
                 renderPeriod(view)
             }
         }
 
         view.findViewById<View>(R.id.cardBudgetLeft).setOnClickListener {
-            val current = UserManager.getMonthlyBudget(requireContext())
-            AppDialogs.showBudgetDialog(requireContext(), current) { newBudget ->
+            HapticHelper.tap(it)
+            val current = UserManager.getEffectiveMonthlyBudget(requireContext())
+            AppDialogs.showBudgetDialog(
+                context = requireContext(),
+                currentBudget = if (current > 0L) current else UserManager.getMonthlyBudget(requireContext()),
+                onUseAutoIncome = {
+                    renderPeriod(view)
+                    AppFeedback.show(
+                        requireActivity(),
+                        "Budget set to Auto (Monthly Income)",
+                        AppFeedback.Tone.SUCCESS
+                    )
+                }
+            ) { newBudget ->
                 UserManager.saveMonthlyBudget(requireContext(), newBudget)
                 CloudSyncManager.saveProfile(UserManager.getUserName(requireContext()), newBudget)
                 renderPeriod(view)
@@ -116,14 +130,36 @@ class NotificationsFragment : Fragment() {
         val tvDailyAvg = view.findViewById<TextView>(R.id.tvMetricDailyAvg)
         val tvTopSpend = view.findViewById<TextView>(R.id.tvMetricTopSpend)
         val tvBudgetLeft = view.findViewById<TextView>(R.id.tvMetricBudgetLeft)
+        val tvBudgetSub = view.findViewById<TextView>(R.id.tvMetricBudgetSub)
+        val pbBudget = view.findViewById<ProgressBar>(R.id.pbAnalyticsBudget)
 
         val monthSpent = filterExpensesForPeriod(1).sumOf { it.amount }
-        val budgetLeft = UserManager.getMonthlyBudget(requireContext()) - monthSpent
+        val budget = UserManager.getEffectiveMonthlyBudget(requireContext())
+        val budgetLeft = budget - monthSpent
+        val usedPct = UserManager.resolveBudgetUsagePct(monthSpent, budget).coerceIn(0, 100)
+
+        tvBudgetSub.text = if (budget > 0L) {
+            "${Format.taka(monthSpent)} / ${Format.taka(budget)} ›"
+        } else {
+            "${Format.taka(monthSpent)} · Auto (Income) ›"
+        }
+        android.animation.ObjectAnimator.ofInt(pbBudget, "progress", 0, usedPct).apply {
+            duration = 420L
+            interpolator = android.view.animation.DecelerateInterpolator()
+            start()
+        }
+        val barColor = when {
+            usedPct >= 100 -> R.color.expense
+            usedPct >= 80 -> R.color.warn
+            else -> R.color.lime
+        }
+        pbBudget.progressTintList = ColorStateList.valueOf(ContextCompat.getColor(requireContext(), barColor))
+
         if (budgetLeft < 0) {
             tvBudgetLeft.text = "Over ${Format.taka(kotlin.math.abs(budgetLeft))}"
             tvBudgetLeft.setTextColor(ContextCompat.getColor(requireContext(), R.color.expense))
         } else {
-            tvBudgetLeft.text = Format.taka(budgetLeft)
+            tvBudgetLeft.text = "${Format.taka(budgetLeft)} left"
             tvBudgetLeft.setTextColor(primaryColor)
         }
 

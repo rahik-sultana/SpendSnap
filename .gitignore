@@ -13,5 +13,6 @@ app/google-services.json
 /captures
 .externalNativeBuild
 .cxx
-local.properties
-app/google-services.json
+PROJECT_NOTES.md
+keystore.properties
+*.jks

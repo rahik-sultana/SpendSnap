@@ -20,13 +20,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
+import androidx.viewpager2.adapter.FragmentStateAdapter
+import androidx.viewpager2.widget.ViewPager2
 import java.util.Calendar
+import kotlin.math.abs
 
 class MainActivity : AppCompatActivity() {
 
     enum class BannerTone { WARN, SUCCESS, ERROR, INFO }
 
     private lateinit var bottomNav: CurvedBottomNavView
+    private lateinit var viewPager: ViewPager2
     private lateinit var bannerCard: View
     private lateinit var ivBannerBadge: ImageView
     private lateinit var tvBannerTitle: TextView
@@ -61,6 +65,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(R.layout.activity_main)
 
         bottomNav = findViewById(R.id.bottomNav)
+        viewPager = findViewById(R.id.viewPager)
         bannerCard = findViewById(R.id.inAppBannerCard)
         ivBannerBadge = findViewById(R.id.ivBannerBadge)
         tvBannerTitle = findViewById(R.id.tvBannerTitle)
@@ -79,18 +84,46 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
+        viewPager.adapter = object : FragmentStateAdapter(this) {
+            override fun getItemCount(): Int = 4
+            override fun createFragment(position: Int): Fragment = when (position) {
+                0 -> DashboardFragment()
+                1 -> HistoryFragment()
+                2 -> NotificationsFragment()
+                else -> ProfileFragment()
+            }
+        }
+        viewPager.offscreenPageLimit = 1
+        viewPager.setPageTransformer { page, position ->
+            val absPos = abs(position)
+            page.alpha = 1f - (absPos * 0.28f).coerceAtMost(0.28f)
+            val scale = 1f - (absPos * 0.03f).coerceAtMost(0.03f)
+            page.scaleX = scale
+            page.scaleY = scale
+        }
+
         val intentTab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
         val startIndex = when {
             intentTab in 0..3 -> intentTab
             savedInstanceState != null -> savedInstanceState.getInt(KEY_TAB_INDEX)
             else -> 0
         }
+        viewPager.setCurrentItem(startIndex, false)
         bottomNav.select(startIndex, animate = false)
-        if (savedInstanceState == null || intentTab in 0..3) {
-            showTab(startIndex)
-        }
 
-        bottomNav.onItemSelected = { index -> showTab(index) }
+        viewPager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) {
+                setNavVisible(true)
+                if (bottomNav.selectedIndex != position) {
+                    bottomNav.select(position, animate = true, notify = false)
+                    HapticHelper.tap(bottomNav)
+                }
+            }
+        })
+
+        bottomNav.onItemSelected = { index ->
+            viewPager.setCurrentItem(index, true)
+        }
 
         // Back button: go to Home first, then leave the app.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -106,6 +139,7 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             ensureNotificationSetup()
             checkBudgetBannerOnLaunch()
+            checkAppUpdateOnLaunch()
         }
     }
 
@@ -121,9 +155,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private var isNavVisible = true
+
+    fun setNavVisible(visible: Boolean) {
+        if (!::bottomNav.isInitialized || isNavVisible == visible) return
+        isNavVisible = visible
+        val hideOffset = (bottomNav.height.takeIf { it > 0 } ?: 120) + (40f * resources.displayMetrics.density)
+        bottomNav.animate().cancel()
+        bottomNav.animate()
+            .translationY(if (visible) 0f else hideOffset)
+            .alpha(if (visible) 1f else 0f)
+            .setDuration(200L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator())
+            .start()
+    }
+
+    fun attachNavAutoHide(scrollTarget: View) {
+        if (scrollTarget is androidx.recyclerview.widget.RecyclerView) {
+            scrollTarget.addOnScrollListener(object : androidx.recyclerview.widget.RecyclerView.OnScrollListener() {
+                override fun onScrolled(rv: androidx.recyclerview.widget.RecyclerView, dx: Int, dy: Int) {
+                    if (dy > 12) setNavVisible(false)
+                    else if (dy < -12 || !rv.canScrollVertically(-1)) setNavVisible(true)
+                }
+            })
+        } else {
+            scrollTarget.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
+                val dy = scrollY - oldScrollY
+                if (dy > 12) setNavVisible(false)
+                else if (dy < -12 || scrollY <= 0) setNavVisible(true)
+            }
+        }
+    }
+
     /** Lets a fragment (for example Dashboard quick actions) switch tabs. */
     fun openTab(index: Int) {
-        bottomNav.select(index, animate = true, notify = true)
+        setNavVisible(true)
+        bottomNav.select(index, animate = true, notify = false)
+        viewPager.setCurrentItem(index, true)
     }
 
     fun requestNotificationsWithRationale() {
@@ -153,13 +221,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkBudgetBannerOnLaunch() {
-        val budget = UserManager.getMonthlyBudget(this)
+        val all = TransactionRepository.getAll(this)
+        val budget = UserManager.getEffectiveMonthlyBudget(this, all)
         if (budget <= 0L) return
         val now = Calendar.getInstance()
         val m = now.get(Calendar.MONTH)
         val y = now.get(Calendar.YEAR)
         val txCal = Calendar.getInstance()
-        val spent = TransactionRepository.getAll(this)
+        val spent = all
             .filter { !it.isIncome }
             .filter {
                 txCal.timeInMillis = it.timeMillis
@@ -167,7 +236,7 @@ class MainActivity : AppCompatActivity() {
             }
             .sumOf { it.amount }
 
-        val pct = ((spent * 100) / budget).toInt()
+        val pct = UserManager.resolveBudgetUsagePct(spent, budget)
         if (pct >= 80) {
             showBanner(
                 tone = BannerTone.WARN,
@@ -176,6 +245,18 @@ class MainActivity : AppCompatActivity() {
                 progressPercent = pct.coerceIn(0, 100),
                 onClick = { openTab(3) }
             )
+        }
+    }
+
+    private fun checkAppUpdateOnLaunch() {
+        UpdateChecker.checkLatestRelease(this) { release ->
+            if (!isFinishing && !isDestroyed) {
+                AppDialogs.showAppUpdateSheet(
+                    context = this,
+                    release = release,
+                    currentVersion = UpdateChecker.currentVersionName(this)
+                )
+            }
         }
     }
 
@@ -237,18 +318,6 @@ class MainActivity : AppCompatActivity() {
             .setDuration(220)
             .withEndAction { bannerCard.visibility = View.GONE }
             .start()
-    }
-
-    private fun showTab(index: Int) {
-        val fragment: Fragment = when (index) {
-            0 -> DashboardFragment()
-            1 -> HistoryFragment()
-            2 -> NotificationsFragment()
-            else -> ProfileFragment()
-        }
-        supportFragmentManager.beginTransaction()
-            .replace(R.id.fragmentContainer, fragment)
-            .commit()
     }
 
     companion object {

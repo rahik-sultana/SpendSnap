@@ -73,7 +73,7 @@
             android:layout_marginTop="8dp"
             android:alpha="0"
             android:fontFamily="sans-serif"
-            android:text="Know where every taka goes"
+            android:text="Snap it. Track it."
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
     </LinearLayout>
@@ -103,7 +103,7 @@
             android:layout_marginTop="36dp"
             android:alpha="0"
             android:fontFamily="sans-serif"
-            android:text="Private · Offline · v1.0"
+            android:text="Private · Smart · v1.0"
             android:textColor="@color/text_muted"
             android:textSize="12sp" />
     </LinearLayout>

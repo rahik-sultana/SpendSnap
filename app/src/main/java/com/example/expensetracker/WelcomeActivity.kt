@@ -49,13 +49,21 @@ class WelcomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.welcomeRoot).applySystemBarInsets()
 
         val etWelcomeName = findViewById<EditText>(R.id.etWelcomeName)
+        val tvWelcomeNameError = findViewById<android.widget.TextView>(R.id.tvWelcomeNameError)
         val btnContinue = findViewById<MaterialButton>(R.id.btnWelcomeContinue)
         val btnGoogle = findViewById<MaterialButton>(R.id.btnWelcomeGoogle)
+        AppDialogs.clearInlineErrorOnType(etWelcomeName, tvWelcomeNameError)
+
+        val savedName = UserManager.getUserName(this)
+        if (savedName.isNotEmpty()) {
+            etWelcomeName.setText(savedName)
+            etWelcomeName.setSelection(savedName.length)
+        }
 
         btnContinue.setOnClickListener {
             val name = etWelcomeName.text.toString().trim()
             if (name.isEmpty()) {
-                etWelcomeName.error = "Please enter your name"
+                AppDialogs.showInlineError(tvWelcomeNameError, etWelcomeName, "Please enter your name")
                 etWelcomeName.requestFocus()
                 return@setOnClickListener
             }
@@ -67,7 +75,15 @@ class WelcomeActivity : AppCompatActivity() {
         }
 
         btnGoogle.setOnClickListener {
-            googleSignInLauncher.launch(AuthManager.signInIntent(this))
+            try {
+                googleSignInLauncher.launch(AuthManager.signInIntent(this))
+            } catch (e: Exception) {
+                Toast.makeText(
+                    this,
+                    e.localizedMessage ?: "Google Sign-In is unavailable on this device",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 

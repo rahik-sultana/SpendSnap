@@ -72,11 +72,12 @@ object NotificationHelper {
         val monthKey = "$year-$month"
         if (UserManager.getLastBudgetAlertMonth(context) == monthKey) return
 
-        val budget = UserManager.getMonthlyBudget(context)
+        val all = TransactionRepository.getAll(context)
+        val budget = UserManager.getEffectiveMonthlyBudget(context, all)
         if (budget <= 0L) return
 
         val txCal = Calendar.getInstance()
-        val monthExpense = TransactionRepository.getAll(context)
+        val monthExpense = all
             .filter { !it.isIncome }
             .filter {
                 txCal.timeInMillis = it.timeMillis
@@ -84,7 +85,7 @@ object NotificationHelper {
             }
             .sumOf { it.amount }
 
-        val percent = ((monthExpense * 100) / budget).toInt()
+        val percent = UserManager.resolveBudgetUsagePct(monthExpense, budget)
         if (percent < 80) return
 
         UserManager.setLastBudgetAlertMonth(context, monthKey)
@@ -212,5 +213,31 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         alarmManager.cancel(pending)
+    }
+
+    fun notifyAutoLogged(context: Context, title: String, amount: Long, isIncome: Boolean) {
+        if (!hasNotificationPermission(context)) return
+        createChannels(context)
+        val sign = if (isIncome) "+" else "−"
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            context,
+            1003,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
+            .setSmallIcon(R.drawable.ic_app_logo)
+            .setContentTitle("Auto-logged $title")
+            .setContentText("$sign ${Format.taka(amount)} · Tap to view")
+            .setAutoCancel(true)
+            .setContentIntent(pending)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify((System.currentTimeMillis() % 10000).toInt() + 2000, notification)
+        } catch (_: SecurityException) {
+        }
     }
 }

@@ -1,7 +1,19 @@
 package com.example.expensetracker
 
+import android.Manifest
+import android.app.Activity
 import android.app.DatePickerDialog
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -11,6 +23,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -33,6 +46,73 @@ class AddExpenseActivity : AppCompatActivity() {
     private val calendar: Calendar = Calendar.getInstance()
     private var editTxId: Long = -1L
     private var pendingCustomIconKey: String? = null
+    private var onSnapBitmapReady: ((Bitmap) -> Unit)? = null
+    private var onVoiceTranscriptReady: ((String) -> Unit)? = null
+
+    private val voiceSpeechLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val transcript = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (transcript.isNotEmpty()) {
+                onVoiceTranscriptReady?.invoke(transcript)
+            } else {
+                Toast.makeText(this, "No speech detected", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val voicePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchVoiceRecognizer()
+        } else {
+            Toast.makeText(this, "Microphone permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val snapCameraLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val uriStr = result.data?.getStringExtra(SnapCameraActivity.EXTRA_CAPTURED_URI)
+        if (result.resultCode == Activity.RESULT_OK && !uriStr.isNullOrEmpty()) {
+            val bitmap = SnapImageUtils.decodeBitmap(this, Uri.parse(uriStr))
+            if (bitmap != null) onSnapBitmapReady?.invoke(bitmap)
+            else Toast.makeText(this, "Could not read captured photo", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private val snapGalleryLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val bitmap = SnapImageUtils.decodeBitmap(this, uri)
+            if (bitmap != null) {
+                onSnapBitmapReady?.invoke(bitmap)
+            } else {
+                Toast.makeText(this, "Could not read selected image", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private val snapCameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchSnapCamera()
+        } else {
+            Toast.makeText(this, "Camera permission denied", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchSnapCamera() {
+        snapCameraLauncher.launch(Intent(this, SnapCameraActivity::class.java))
+    }
 
     private val incomeSources = listOf(
         IncomeSource(Category.SALARY, "Salary", R.drawable.ic_cat_salary, R.color.income),
@@ -45,13 +125,31 @@ class AddExpenseActivity : AppCompatActivity() {
         IncomeSource(Category.INCOME, "Other", R.drawable.ic_cat_other, R.color.text_secondary)
     )
 
+    override fun finish() {
+        super.finish()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, R.anim.slide_out_down)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.slide_in_up, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, R.anim.slide_out_down)
+        } else {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(R.anim.slide_in_up, 0)
+        }
         setContentView(R.layout.activity_add_expense)
         findViewById<View>(R.id.addExpenseRoot).applySystemBarInsets()
 
         findViewById<ImageView>(R.id.btnClose).setOnClickListener { finish() }
+        val btnAddAiSnap = findViewById<View>(R.id.btnAddAiSnap)
+        val btnAddVoiceLog = findViewById<View>(R.id.btnAddVoiceLog)
+        val btnAddPasteSms = findViewById<View>(R.id.btnAddPasteSms)
 
         // Segmented Type Toggle
         val toggleExpense = findViewById<TextView>(R.id.toggleExpense)
@@ -76,6 +174,10 @@ class AddExpenseActivity : AppCompatActivity() {
 
         val iconOther = findViewById<ImageView>(R.id.iconOther)
         val btnPickCustomIcon = findViewById<ImageView>(R.id.btnPickCustomIcon)
+        var userPickedCategory = false
+        var userPickedIcon = false
+        val iconLookupHandler = Handler(Looper.getMainLooper())
+        var pendingIconLookup: Runnable? = null
 
         fun applyCustomIconPreview(key: String?) {
             SmartIconResolver.bindKeyPreview(btnPickCustomIcon, this, key, R.color.accent_text)
@@ -181,7 +283,12 @@ class AddExpenseActivity : AppCompatActivity() {
             renderGrid()
         }
 
-        typeTabs.forEach { (tab, tabType) -> tab.setOnClickListener { updateTypeSelection(tabType) } }
+        typeTabs.forEach { (tab, tabType) ->
+            tab.setOnClickListener {
+                HapticHelper.tap(tab)
+                updateTypeSelection(tabType)
+            }
+        }
 
         fun selectCategory(category: Category) {
             selectedCategory = category
@@ -196,6 +303,8 @@ class AddExpenseActivity : AppCompatActivity() {
 
         categories.forEachIndexed { index, (tile, _, textPair) ->
             tile.setOnClickListener {
+                HapticHelper.tap(tile)
+                userPickedCategory = true
                 if (selectedType == "INCOME") {
                     selectedIncomeIndex = index
                     renderGrid()
@@ -220,16 +329,73 @@ class AddExpenseActivity : AppCompatActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable?) {
+                val raw = s?.toString().orEmpty()
+                val noteText = raw.trim()
+
+                if (!userPickedCategory && selectedType != "INCOME") {
+                    val suggested = SmartIconResolver.suggestCategory(noteText)
+                    if (suggested != null && suggested != selectedCategory) {
+                        selectedCategory = suggested
+                        renderGrid()
+                    }
+                }
+
+                if (!userPickedIcon) {
+                    pendingIconLookup?.let { iconLookupHandler.removeCallbacks(it) }
+                    val localMatch = SmartIconResolver.matchLocal(noteText, selectedCategory)
+                    if (localMatch != null) {
+                        pendingCustomIconKey = null
+                        SmartIconResolver.bindMatchPreview(btnPickCustomIcon, this@AddExpenseActivity, localMatch)
+                    } else if (noteText.isEmpty()) {
+                        pendingCustomIconKey = null
+                        applyCustomIconPreview(null)
+                    } else {
+                        pendingCustomIconKey = null
+                        // Layer 3 safe fallback: show selected category icon while AI resolves
+                        SmartIconResolver.bindMatchPreview(
+                            btnPickCustomIcon,
+                            this@AddExpenseActivity,
+                            SmartIconResolver.LocalMatch(
+                                selectedCategory.icon,
+                                SmartIconResolver.categoryColorRes(selectedCategory)
+                            )
+                        )
+                        if (noteText.length >= 3) {
+                            val query = noteText
+                            val task = Runnable {
+                                SmartIconResolver.classifyAndResolveIconAsync(applicationContext, query) { ai ->
+                                    if (isFinishing || isDestroyed || etNote.text.toString().trim() != query) {
+                                        return@classifyAndResolveIconAsync
+                                    }
+                                    if (!userPickedCategory && selectedType != "INCOME" && ai?.category != null) {
+                                        selectedCategory = ai.category
+                                        renderGrid()
+                                    }
+                                    if (!userPickedIcon && ai?.iconKey != null) {
+                                        pendingCustomIconKey = ai.iconKey
+                                        applyCustomIconPreview(ai.iconKey)
+                                        updateOtherLiveIcon(query)
+                                    }
+                                }
+                            }
+                            pendingIconLookup = task
+                            iconLookupHandler.postDelayed(task, 500L)
+                        }
+                    }
+                }
+
                 if ((selectedType == "INCOME" && selectedIncomeIndex == 7) ||
                     (selectedType != "INCOME" && selectedCategory == Category.OTHER)
                 ) {
-                    updateOtherLiveIcon(s?.toString().orEmpty())
+                    updateOtherLiveIcon(raw)
                 }
             }
         })
 
         btnPickCustomIcon.setOnClickListener {
             AppDialogs.showIconPickerSheet(this) { key ->
+                userPickedIcon = true
+                pendingIconLookup?.let { iconLookupHandler.removeCallbacks(it) }
                 pendingCustomIconKey = key
                 applyCustomIconPreview(key)
                 updateOtherLiveIcon(etNote.text.toString())
@@ -261,14 +427,29 @@ class AddExpenseActivity : AppCompatActivity() {
 
         // Save / Update Button -> Persist to SQLite database
         val etBigAmount = findViewById<EditText>(R.id.etBigAmount)
+        val layoutAmountHero = findViewById<View>(R.id.layoutAmountHero)
+        val tvAmountError = findViewById<TextView>(R.id.tvAmountError)
+        etBigAmount.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val entered = s?.toString()?.trim()?.toLongOrNull()
+                if (entered != null && entered > 0L && tvAmountError.visibility == View.VISIBLE) {
+                    tvAmountError.visibility = View.GONE
+                }
+            }
+        })
         val tvTitle = findViewById<TextView>(R.id.tvAddTxTitle)
 
         editTxId = intent.getLongExtra(EXTRA_EDIT_TX_ID, -1L)
         if (editTxId > 0L) {
             val existing = TransactionRepository.getById(this, editTxId)
             if (existing != null) {
+                userPickedCategory = true
                 tvTitle.text = "Edit Transaction"
                 etBigAmount.setText(existing.amount.toString())
+                pendingCustomIconKey = SmartIconResolver.getCustomIconKey(this, editTxId)
+                userPickedIcon = pendingCustomIconKey != null
                 etNote.setText(existing.title)
                 if (existing.isIncome) {
                     val idxByCat = incomeSources.indexOfFirst { it.category == existing.category && it.category != Category.INCOME }
@@ -294,18 +475,258 @@ class AddExpenseActivity : AppCompatActivity() {
                 }
                 calendar.timeInMillis = existing.timeMillis
                 tvSelectedDate.text = dateFormat.format(calendar.time)
-                pendingCustomIconKey = SmartIconResolver.getCustomIconKey(this, editTxId)
-                applyCustomIconPreview(pendingCustomIconKey)
+                if (pendingCustomIconKey != null) {
+                    applyCustomIconPreview(pendingCustomIconKey)
+                }
                 renderGrid()
             } else {
                 editTxId = -1L
             }
+        } else {
+            val prefillTitle = intent.getStringExtra(EXTRA_PREFILL_TITLE)
+            val prefillCatName = intent.getStringExtra(EXTRA_PREFILL_CATEGORY)
+            val prefillAmount = intent.getLongExtra(EXTRA_PREFILL_AMOUNT, -1L)
+            if (!prefillTitle.isNullOrEmpty()) {
+                etNote.setText(prefillTitle)
+                etNote.setSelection(prefillTitle.length)
+            }
+            if (!prefillCatName.isNullOrEmpty()) {
+                val cat = Category.entries.firstOrNull { it.name == prefillCatName }
+                if (cat != null && cat != Category.INCOME) {
+                    selectedCategory = cat
+                    updateTypeSelection("EXPENSE")
+                }
+            }
+            if (prefillAmount > 0L) {
+                val amtStr = prefillAmount.toString()
+                etBigAmount.setText(amtStr)
+                etBigAmount.setSelection(amtStr.length)
+            }
+        }
+
+        onSnapBitmapReady = { bitmap ->
+            if (!SmartSnapAnalyzer.isOnline(this)) {
+                Toast.makeText(
+                    this,
+                    "AI Scan needs internet. Connect to Wi-Fi or mobile data.",
+                    Toast.LENGTH_LONG
+                ).show()
+            } else {
+                val loading = AppDialogs.showSnapAnalyzingDialog(this, bitmap)
+                SmartSnapAnalyzer.analyze(this, bitmap) { result, errorMsg ->
+                    if (!isFinishing && !isDestroyed) {
+                        loading.dismiss()
+                        if (result == null) {
+                            Toast.makeText(
+                                this,
+                                errorMsg ?: "Could not identify item",
+                                Toast.LENGTH_LONG
+                            ).show()
+                            return@analyze
+                        }
+                        etNote.setText(result.title)
+                        etNote.setSelection(result.title.length)
+                        if (result.category != Category.INCOME) {
+                            selectedCategory = result.category
+                        }
+                        updateTypeSelection("EXPENSE")
+                        if (result.amount != null && result.amount > 0L) {
+                            val amtStr = result.amount.toString()
+                            etBigAmount.setText(amtStr)
+                            etBigAmount.setSelection(amtStr.length)
+                        } else {
+                            etBigAmount.requestFocus()
+                        }
+                        HapticHelper.confirm(btnAddAiSnap)
+                        Toast.makeText(
+                            this,
+                            "Detected: ${result.title} (${result.category.label})",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        }
+
+        btnAddAiSnap.setOnClickListener {
+            HapticHelper.tap(it)
+            AppDialogs.showPhotoOptionsSheet(
+                context = this,
+                hasPhoto = false,
+                onTakePhoto = {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.CAMERA
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        launchSnapCamera()
+                    } else {
+                        AppDialogs.showPermissionDialog(
+                            context = this,
+                            iconRes = R.drawable.ic_camera,
+                            title = "Allow camera access?",
+                            message = "SpendSnap uses the camera to scan items and receipts for quick logging.",
+                            onAllow = { snapCameraPermissionLauncher.launch(Manifest.permission.CAMERA) }
+                        )
+                    }
+                },
+                onChooseGallery = { snapGalleryLauncher.launch("image/*") },
+                onRemovePhoto = {}
+            )
+        }
+
+        onVoiceTranscriptReady = { transcript ->
+            Toast.makeText(this, "Parsing voice...", Toast.LENGTH_SHORT).show()
+            SmartVoiceParser.parse(transcript) { items ->
+                if (isFinishing || isDestroyed) return@parse
+                if (items.isEmpty()) {
+                    Toast.makeText(this, "Could not understand \"$transcript\"", Toast.LENGTH_LONG).show()
+                    return@parse
+                }
+                if (items.size == 1) {
+                    val single = items.first()
+                    etNote.setText(single.title)
+                    etNote.setSelection(single.title.length)
+                    if (single.isIncome) {
+                        updateTypeSelection("INCOME")
+                    } else {
+                        selectedCategory = single.category
+                        updateTypeSelection("EXPENSE")
+                    }
+                    if (single.amount > 0L) {
+                        val amtStr = single.amount.toString()
+                        etBigAmount.setText(amtStr)
+                        etBigAmount.setSelection(amtStr.length)
+                    } else {
+                        etBigAmount.requestFocus()
+                    }
+                    HapticHelper.confirm(btnAddVoiceLog)
+                    Toast.makeText(this, "Voice filled: ${single.title}", Toast.LENGTH_SHORT).show()
+                } else {
+                    val pricedItems = items.filter { it.amount > 0L }
+                    if (pricedItems.isEmpty()) {
+                        val first = items.first()
+                        etNote.setText(first.title)
+                        selectedCategory = first.category
+                        updateTypeSelection("EXPENSE")
+                        etBigAmount.requestFocus()
+                        return@parse
+                    }
+                    AppDialogs.showVoiceReviewSheet(
+                        context = this,
+                        transcript = transcript,
+                        items = pricedItems,
+                        onSaveAll = { chosen ->
+                            val nowMs = System.currentTimeMillis()
+                            chosen.forEachIndexed { i, item ->
+                                TransactionRepository.add(
+                                    context = this,
+                                    title = item.title,
+                                    category = item.category,
+                                    amount = item.amount,
+                                    isIncome = item.isIncome,
+                                    timeMillis = nowMs + i
+                                )
+                            }
+                            NotificationHelper.checkAndNotifyBudget(this)
+                            Toast.makeText(this, "Saved ${chosen.size} items from Voice", Toast.LENGTH_SHORT).show()
+                            finish()
+                        }
+                    )
+                }
+            }
+        }
+
+        btnAddVoiceLog.setOnClickListener {
+            HapticHelper.tap(it)
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                launchVoiceRecognizer()
+            } else {
+                AppDialogs.showPermissionDialog(
+                    context = this,
+                    iconRes = R.drawable.ic_mic,
+                    title = "Allow microphone access?",
+                    message = "SpendSnap uses the microphone for Voice Log so you can speak expenses naturally.",
+                    onAllow = { voicePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                )
+            }
+        }
+
+        btnAddPasteSms.setOnClickListener {
+            HapticHelper.tap(it)
+            val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            val clipText = clipboard?.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString()?.trim()
+            val prefillSms = clipText?.takeIf { MfsTransactionParser.looksLikeFinancialAlert(it) }
+
+            AppDialogs.showPasteSmsSheet(
+                context = this,
+                initialSms = prefillSms,
+                onAutoFill = { parsed, includeFee ->
+                    val finalAmt = if (!parsed.isIncome && includeFee) parsed.amount + parsed.fee else parsed.amount
+                    val finalTitle = if (!parsed.isIncome && includeFee && parsed.fee > 0L) {
+                        "${parsed.title} (+৳${parsed.fee} fee)"
+                    } else {
+                        parsed.title
+                    }
+                    etNote.setText(finalTitle)
+                    etNote.setSelection(finalTitle.length)
+                    if (parsed.isIncome) {
+                        updateTypeSelection("INCOME")
+                    } else {
+                        selectedCategory = parsed.category
+                        updateTypeSelection("EXPENSE")
+                    }
+                    val amtStr = finalAmt.toString()
+                    etBigAmount.setText(amtStr)
+                    etBigAmount.setSelection(amtStr.length)
+                },
+                onSave = { parsed, includeFee ->
+                    val dedupKey = parsed.trxId
+                    if (dedupKey != null && UserManager.hasProcessedTrxId(this, dedupKey)) {
+                        Toast.makeText(this, "TrxID $dedupKey was already logged", Toast.LENGTH_SHORT).show()
+                        return@showPasteSmsSheet
+                    }
+                    if (dedupKey != null) UserManager.markProcessedTrxId(this, dedupKey)
+                    val finalAmt = if (!parsed.isIncome && includeFee) parsed.amount + parsed.fee else parsed.amount
+                    val finalTitle = if (!parsed.isIncome && includeFee && parsed.fee > 0L) {
+                        "${parsed.title} (+৳${parsed.fee} fee)"
+                    } else {
+                        parsed.title
+                    }
+                    TransactionRepository.add(
+                        context = this,
+                        title = finalTitle,
+                        category = parsed.category,
+                        amount = finalAmt,
+                        isIncome = parsed.isIncome,
+                        timeMillis = calendar.timeInMillis
+                    )
+                    if (!parsed.isIncome) NotificationHelper.checkAndNotifyBudget(this)
+                    Toast.makeText(this, "Saved ${Format.taka(finalAmt)}", Toast.LENGTH_SHORT).show()
+                    finish()
+                }
+            )
         }
 
         btnSave.setOnClickListener {
+            HapticHelper.confirm(it)
             val amount = etBigAmount.text.toString().trim().toLongOrNull()
             if (amount == null || amount <= 0) {
-                etBigAmount.error = "Please enter a valid amount"
+                HapticHelper.tap(etBigAmount)
+                tvAmountError.alpha = 0f
+                tvAmountError.visibility = View.VISIBLE
+                tvAmountError.animate().alpha(1f).setDuration(180).start()
+                layoutAmountHero.animate().cancel()
+                layoutAmountHero.translationX = 0f
+                android.animation.ObjectAnimator.ofFloat(
+                    layoutAmountHero,
+                    View.TRANSLATION_X,
+                    0f, -14f, 14f, -10f, 10f, -5f, 5f, 0f
+                ).setDuration(320).start()
                 etBigAmount.requestFocus()
                 return@setOnClickListener
             }
@@ -342,8 +763,17 @@ class AddExpenseActivity : AppCompatActivity() {
                     isIncome = isIncome,
                     timeMillis = calendar.timeInMillis
                 )
-                if (newId > 0L && pendingCustomIconKey != null) {
-                    SmartIconResolver.setCustomIconKey(this, newId, pendingCustomIconKey)
+                if (newId > 0L) {
+                    if (pendingCustomIconKey != null) {
+                        SmartIconResolver.setCustomIconKey(this, newId, pendingCustomIconKey)
+                    } else {
+                        SmartIconResolver.autoAssignIconForTransaction(
+                            applicationContext,
+                            newId,
+                            title,
+                            categoryToSave
+                        ) {}
+                    }
                 }
                 NotificationHelper.checkAndNotifyBudget(this)
                 Toast.makeText(this, "Saved ${Format.taka(amount)}", Toast.LENGTH_SHORT).show()
@@ -352,9 +782,31 @@ class AddExpenseActivity : AppCompatActivity() {
         }
     }
 
+    private fun launchVoiceRecognizer() {
+        if (android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            AppDialogs.showVoiceListeningSheet(this) { transcript ->
+                onVoiceTranscriptReady?.invoke(transcript)
+            }
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak expenses (e.g. Cha 20, Rickshaw 40)")
+        }
+        try {
+            voiceSpeechLauncher.launch(intent)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Voice input is not available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     companion object {
         const val EXTRA_INITIAL_TYPE = "extra_initial_type"
         const val EXTRA_EDIT_TX_ID = "extra_edit_tx_id"
         const val EXTRA_INITIAL_DATE_MILLIS = "extra_initial_date_millis"
+        const val EXTRA_PREFILL_TITLE = "extra_prefill_title"
+        const val EXTRA_PREFILL_CATEGORY = "extra_prefill_category"
+        const val EXTRA_PREFILL_AMOUNT = "extra_prefill_amount"
     }
 }

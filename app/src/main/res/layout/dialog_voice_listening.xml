@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_bottom_sheet"
+    android:gravity="center_horizontal"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="24dp">
+
+    <View
+        android:layout_width="40dp"
+        android:layout_height="4dp"
+        android:layout_marginBottom="16dp"
+        android:background="@color/border_subtle" />
+
+    <!-- Header + Language Switch Pill -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:fontFamily="sans-serif-black"
+            android:text="Voice Log"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp" />
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_tab_inactive"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="3dp">
+
+            <TextView
+                android:id="@+id/tvVoiceLangEn"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_tab_active"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/plus_jakarta_bold"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:text="EN"
+                android:textColor="@color/on_lime"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvVoiceLangBn"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true"
+                android:fontFamily="@font/plus_jakarta_semibold"
+                android:gravity="center"
+                android:paddingHorizontal="12dp"
+                android:text="বাংলা"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Dual Sonar Ripple + 7-Bar Equalizer Visualizer -->
+    <com.example.expensetracker.VoiceWaveView
+        android:id="@+id/voiceWaveView"
+        android:layout_width="132dp"
+        android:layout_height="132dp"
+        android:layout_marginTop="14dp" />
+
+    <TextView
+        android:id="@+id/tvVoiceStatus"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:fontFamily="@font/plus_jakarta_bold"
+        android:text="Listening..."
+        android:textColor="@color/accent_text"
+        android:textSize="13.5sp" />
+
+    <TextView
+        android:id="@+id/tvVoiceLangHint"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:fontFamily="@font/plus_jakarta_medium"
+        android:text="Speak English or Banglish · Tap বাংলা for Bangla"
+        android:textColor="@color/text_muted"
+        android:textSize="11.5sp" />
+
+    <TextView
+        android:id="@+id/tvVoiceLiveText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_tab_inactive"
+        android:fontFamily="@font/plus_jakarta_medium"
+        android:gravity="center"
+        android:minHeight="52dp"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="12dp"
+        android:text="Try saying: &quot;Cha 20, Rickshaw 40&quot;"
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="18dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/btnVoiceCancel"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginEnd="10dp"
+            android:background="@drawable/bg_tab_inactive"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-bold"
+            android:gravity="center"
+            android:paddingHorizontal="20dp"
+            android:text="Cancel"
+            android:textColor="@color/text_primary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/btnVoiceDone"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_lime_button_14"
+            android:clickable="true"
+            android:focusable="true"
+            android:fontFamily="sans-serif-black"
+            android:gravity="center"
+            android:text="Done"
+            android:textColor="@color/on_lime"
+            android:textSize="14.5sp" />
+    </LinearLayout>
+</LinearLayout>

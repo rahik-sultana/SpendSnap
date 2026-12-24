@@ -205,6 +205,79 @@ object AppDialogs {
         dialog.show()
     }
 
+    fun showDeleteAccountDialog(context: Context, onConfirmDelete: () -> Unit) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
+        val dialog = createStyledDialog(context, view)
+
+        val ivBadge = view.findViewById<ImageView>(R.id.ivDialogBadge)
+        val tvTitle = view.findViewById<TextView>(R.id.tvDialogTitle)
+        val tvMessage = view.findViewById<TextView>(R.id.tvDialogMessage)
+        val btnCancel = view.findViewById<TextView>(R.id.btnDialogCancel)
+        val btnConfirm = view.findViewById<TextView>(R.id.btnDialogConfirm)
+
+        styleBadge(context, ivBadge, R.drawable.ic_delete, R.color.expense, R.color.chip_expense_bg)
+        tvTitle.text = "Delete account?"
+        tvMessage.text = "This permanently deletes your cloud backup, local transactions, and SpendSnap account. This cannot be undone."
+        btnConfirm.text = "Delete"
+
+        btnCancel.setOnClickListener { dialog.dismiss() }
+        btnConfirm.setOnClickListener {
+            dialog.dismiss()
+            onConfirmDelete()
+        }
+        dialog.show()
+    }
+
+    fun showPrivacyPolicyDialog(context: Context) {
+        showInfoDialog(
+            context = context,
+            iconRes = R.drawable.ic_info,
+            iconTintRes = R.color.info,
+            iconBgRes = R.color.info_soft,
+            title = "Privacy & Data",
+            message = "SpendSnap stores your transactions locally on your device. If you sign in with Google, your data syncs securely to your private Firebase account.\n\nCamera & Microphone are used only when you tap Snap or Speak. MFS Auto-Detect (if enabled) only reads financial alerts to log transactions and never shares personal messages."
+        )
+    }
+
+    fun showQuickGuideDialog(context: Context) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_quick_guide, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+        view.findViewById<View>(R.id.btnGuideGotIt).setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        sheet.show()
+    }
+
+    private fun showInfoDialog(
+        context: Context,
+        @DrawableRes iconRes: Int,
+        @ColorRes iconTintRes: Int,
+        @ColorRes iconBgRes: Int,
+        title: String,
+        message: String
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_confirm, null)
+        val dialog = createStyledDialog(context, view)
+
+        val ivBadge = view.findViewById<ImageView>(R.id.ivDialogBadge)
+        val tvTitle = view.findViewById<TextView>(R.id.tvDialogTitle)
+        val tvMessage = view.findViewById<TextView>(R.id.tvDialogMessage)
+        val btnCancel = view.findViewById<TextView>(R.id.btnDialogCancel)
+        val btnConfirm = view.findViewById<TextView>(R.id.btnDialogConfirm)
+
+        styleBadge(context, ivBadge, iconRes, iconTintRes, iconBgRes)
+        tvTitle.text = title
+        tvMessage.text = message
+
+        btnCancel.visibility = View.GONE
+        btnConfirm.text = "Got it"
+        btnConfirm.setBackgroundResource(R.drawable.bg_lime_button_14)
+        btnConfirm.setTextColor(ContextCompat.getColor(context, R.color.on_lime))
+        btnConfirm.setOnClickListener { dialog.dismiss() }
+        dialog.show()
+    }
+
     fun showPermissionDialog(
         context: Context,
         @DrawableRes iconRes: Int,
@@ -242,6 +315,7 @@ object AppDialogs {
         context: Context,
         currentBudget: Long,
         subtitle: String? = null,
+        onUseAutoIncome: (() -> Unit)? = null,
         onSave: (Long) -> Unit
     ) {
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_input, null)
@@ -254,13 +328,24 @@ object AppDialogs {
         }
 
         val etInput = view.findViewById<EditText>(R.id.etDialogInput)
+        val tvError = view.findViewById<TextView>(R.id.tvDialogInputError)
         val btnCancel = view.findViewById<TextView>(R.id.btnInputCancel)
         val btnSave = view.findViewById<TextView>(R.id.btnInputSave)
+        clearInlineErrorOnType(etInput, tvError)
 
         etInput.inputType = InputType.TYPE_CLASS_NUMBER
         etInput.setText(currentBudget.toString())
         etInput.setSelection(etInput.text.length)
 
+        view.findViewById<TextView>(R.id.chipAutoIncome).setOnClickListener {
+            UserManager.setAutoBudgetFromIncome(context, true)
+            dialog.dismiss()
+            if (onUseAutoIncome != null) {
+                onUseAutoIncome()
+            } else {
+                onSave(UserManager.getEffectiveMonthlyBudget(context))
+            }
+        }
         view.findViewById<TextView>(R.id.chip20k).setOnClickListener {
             etInput.setText("20000")
             etInput.setSelection(etInput.text.length)
@@ -278,10 +363,11 @@ object AppDialogs {
         btnSave.setOnClickListener {
             val amount = etInput.text.toString().trim().replace(",", "").toLongOrNull()
             if (amount != null && amount > 0) {
+                UserManager.setAutoBudgetFromIncome(context, false)
                 dialog.dismiss()
                 onSave(amount)
             } else {
-                etInput.error = "Enter a valid amount"
+                showInlineError(tvError, etInput, "Enter a valid amount")
             }
         }
         dialog.show()
@@ -303,6 +389,8 @@ object AppDialogs {
         view.findViewById<LinearLayout>(R.id.layoutBudgetChips).visibility = View.GONE
 
         val etInput = view.findViewById<EditText>(R.id.etDialogInput)
+        val tvError = view.findViewById<TextView>(R.id.tvDialogInputError)
+        clearInlineErrorOnType(etInput, tvError)
         val params = etInput.layoutParams as LinearLayout.LayoutParams
         params.marginStart = 0
         etInput.layoutParams = params
@@ -316,7 +404,7 @@ object AppDialogs {
         view.findViewById<TextView>(R.id.btnInputSave).setOnClickListener {
             val name = etInput.text.toString().trim()
             if (name.isEmpty()) {
-                etInput.error = "Name cannot be empty"
+                showInlineError(tvError, etInput, "Name cannot be empty")
             } else {
                 dialog.dismiss()
                 onSave(name)
@@ -351,6 +439,51 @@ object AppDialogs {
                 sheet.dismiss()
                 onRemovePhoto()
             }
+        }
+        sheet.show()
+    }
+
+    fun showPhotoCropDialog(
+        context: Context,
+        bitmap: android.graphics.Bitmap,
+        onSave: (android.graphics.Bitmap) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_photo_crop, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+        sheet.behavior.isDraggable = false
+
+        val cropView = view.findViewById<CircleCropView>(R.id.cropPhotoView)
+        cropView.clipToOutline = true
+        cropView.setImageBitmap(bitmap)
+
+        view.findViewById<View>(R.id.btnCropCancel).setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        view.findViewById<View>(R.id.btnCropSave).setOnClickListener {
+            HapticHelper.confirm(it)
+            val cropped = cropView.cropSquare(512) ?: bitmap
+            sheet.dismiss()
+            onSave(cropped)
+        }
+        sheet.show()
+    }
+
+    fun showExportFormatSheet(
+        context: Context,
+        onExportPdf: () -> Unit,
+        onExportCsv: () -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_export_sheet, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        view.findViewById<View>(R.id.optExportPdf).setOnClickListener {
+            sheet.dismiss()
+            onExportPdf()
+        }
+        view.findViewById<View>(R.id.optExportCsv).setOnClickListener {
+            sheet.dismiss()
+            onExportCsv()
         }
         sheet.show()
     }
@@ -510,7 +643,7 @@ object AppDialogs {
                     return
                 }
 
-                tvStatus.text = "Searching more icons for \"$query\"..."
+                tvStatus.text = "Searching & generating icons for \"$query\"..."
                 tvStatus.visibility = View.VISIBLE
 
                 val r = Runnable {
@@ -544,53 +677,701 @@ object AppDialogs {
         onTxClick: (Transaction) -> Unit,
         onAddForDay: () -> Unit
     ) {
-        val view = LayoutInflater.from(context).inflate(R.layout.dialog_day_tx_sheet, null)
-        val sheet = createEdgeToEdgeSheet(context, view)
-
         val dayName = SimpleDateFormat("EEEE", Locale.getDefault()).format(Date(dayStartMillis))
         val dateText = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date(dayStartMillis))
         val spent = transactions.filter { !it.isIncome }.sumOf { it.amount }
+        val totalText = if (spent > 0L) "Spent ${Format.taka(spent)}" else Format.taka(0)
+        val totalColorRes = if (spent > 0L) R.color.expense else R.color.text_secondary
 
-        view.findViewById<TextView>(R.id.tvDaySheetTitle).text = dayName
-        view.findViewById<TextView>(R.id.tvDaySheetDate).text = dateText
+        showTransactionListSheet(
+            context = context,
+            title = dayName,
+            subtitle = dateText,
+            totalText = totalText,
+            totalColorRes = totalColorRes,
+            emptyText = "No transactions on $dayName.",
+            addButtonText = "Add for $shortDayLabel",
+            transactions = transactions,
+            showDayInRows = false,
+            onTxClick = onTxClick,
+            onAddClick = onAddForDay
+        )
+    }
+
+    fun showTypeTransactionsSheet(
+        context: Context,
+        isIncome: Boolean,
+        monthLabel: String,
+        transactions: List<Transaction>,
+        onTxClick: (Transaction) -> Unit,
+        onAddClick: () -> Unit
+    ) {
+        val total = transactions.sumOf { it.amount }
+        val title = if (isIncome) "$monthLabel Income" else "$monthLabel Expenses"
+        val countLabel = if (transactions.size == 1) "1 entry" else "${transactions.size} entries"
+        val totalText = if (isIncome) "+${Format.taka(total)}" else "−${Format.taka(total)}"
+        val totalColorRes = if (isIncome) R.color.income else R.color.expense
+        val emptyText = if (isIncome) "No income logged in $monthLabel." else "No expenses logged in $monthLabel."
+        val addLabel = if (isIncome) "+ Add Income" else "See all in History"
+
+        showTransactionListSheet(
+            context = context,
+            title = title,
+            subtitle = countLabel,
+            totalText = totalText,
+            totalColorRes = totalColorRes,
+            emptyText = emptyText,
+            addButtonText = addLabel,
+            transactions = transactions,
+            showDayInRows = true,
+            onTxClick = onTxClick,
+            onAddClick = onAddClick
+        )
+    }
+
+    private fun showTransactionListSheet(
+        context: Context,
+        title: String,
+        subtitle: String,
+        totalText: String,
+        @ColorRes totalColorRes: Int,
+        emptyText: String,
+        addButtonText: String,
+        transactions: List<Transaction>,
+        showDayInRows: Boolean,
+        onTxClick: (Transaction) -> Unit,
+        onAddClick: () -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_day_tx_sheet, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        view.findViewById<TextView>(R.id.tvDaySheetTitle).text = title
+        view.findViewById<TextView>(R.id.tvDaySheetDate).text = subtitle
 
         val tvTotal = view.findViewById<TextView>(R.id.tvDaySheetTotal)
-        if (spent > 0L) {
-            tvTotal.text = "Spent ${Format.taka(spent)}"
-            tvTotal.setTextColor(ContextCompat.getColor(context, R.color.expense))
-        } else {
-            tvTotal.text = Format.taka(0)
-            tvTotal.setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
-        }
+        tvTotal.text = totalText
+        tvTotal.setTextColor(ContextCompat.getColor(context, totalColorRes))
 
         val rv = view.findViewById<RecyclerView>(R.id.rvDaySheetTransactions)
         val tvEmpty = view.findViewById<TextView>(R.id.tvDaySheetEmpty)
         if (transactions.isEmpty()) {
             rv.visibility = View.GONE
             tvEmpty.visibility = View.VISIBLE
-            tvEmpty.text = "No transactions on $dayName."
+            tvEmpty.text = emptyText
         } else {
             rv.visibility = View.VISIBLE
             tvEmpty.visibility = View.GONE
-            val dayAdapter = TransactionAdapter(
-                showDay = false,
+            val listAdapter = TransactionAdapter(
+                showDay = showDayInRows,
                 onClick = { tx ->
                     sheet.dismiss()
                     onTxClick(tx)
                 }
             )
             rv.layoutManager = LinearLayoutManager(context)
-            rv.adapter = dayAdapter
-            dayAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
+            rv.adapter = listAdapter
+            listAdapter.submitList(transactions.map { TransactionListItem.Row(it) })
+            if (transactions.size > 5) {
+                val maxPx = (330 * context.resources.displayMetrics.density).toInt()
+                rv.layoutParams = rv.layoutParams.apply { height = maxPx }
+            }
         }
 
         val btnAdd = view.findViewById<TextView>(R.id.btnDaySheetAdd)
-        btnAdd.text = "Add for $shortDayLabel"
+        btnAdd.text = addButtonText
         btnAdd.setOnClickListener {
             sheet.dismiss()
-            onAddForDay()
+            onAddClick()
         }
 
         sheet.show()
+    }
+
+    fun showSnapAnalyzingDialog(context: Context, bitmap: android.graphics.Bitmap): Dialog {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_snap_analyzing, null)
+        val thumb = view.findViewById<ImageView>(R.id.ivSnapAnalyzingThumb)
+        thumb.clipToOutline = true
+        thumb.setImageBitmap(bitmap)
+        val dialog = createStyledDialog(context, view)
+        dialog.setCancelable(false)
+        dialog.show()
+        return dialog
+    }
+
+    fun showSnapQuickLogSheet(
+        context: Context,
+        bitmap: android.graphics.Bitmap,
+        result: SmartSnapAnalyzer.SnapResult,
+        onSave: (title: String, category: Category, amount: Long) -> Unit,
+        onOpenFullForm: (title: String, category: Category, amount: Long?) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_snap_quick_log, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val ivThumb = view.findViewById<ImageView>(R.id.ivSnapThumb)
+        val tvBadge = view.findViewById<TextView>(R.id.tvSnapBadge)
+        val etTitle = view.findViewById<EditText>(R.id.etSnapTitle)
+        val etAmount = view.findViewById<EditText>(R.id.etSnapAmount)
+        val tvSnapError = view.findViewById<TextView>(R.id.tvSnapError)
+        clearInlineErrorOnType(etAmount, tvSnapError)
+        val catContainer = view.findViewById<LinearLayout>(R.id.snapCategoryContainer)
+        val btnFullForm = view.findViewById<TextView>(R.id.btnSnapFullForm)
+        val btnSave = view.findViewById<TextView>(R.id.btnSnapSave)
+
+        ivThumb.clipToOutline = true
+        ivThumb.setImageBitmap(bitmap)
+
+        var selectedCategory = result.category
+        tvBadge.text = if (result.usedCloudAi) {
+            "AI Detected · ${selectedCategory.label}"
+        } else {
+            "Smart Scan · ${selectedCategory.label}"
+        }
+
+        etTitle.setText(result.title)
+        etTitle.setSelection(result.title.length)
+        if (result.amount != null && result.amount > 0L) {
+            val amtText = result.amount.toString()
+            etAmount.setText(amtText)
+            etAmount.setSelection(amtText.length)
+        }
+
+        val expenseCategories = listOf(
+            Category.FOOD, Category.TRANSPORT, Category.SHOPPING,
+            Category.BILLS, Category.LEISURE, Category.EDUCATION,
+            Category.HEALTH, Category.OTHER
+        )
+        val density = context.resources.displayMetrics.density
+        val onLime = ContextCompat.getColor(context, R.color.on_lime)
+        val textPrimary = ContextCompat.getColor(context, R.color.text_primary)
+        val chipViews = mutableListOf<Pair<TextView, Category>>()
+
+        fun refreshCategoryChips() {
+            chipViews.forEach { (chip, cat) ->
+                val active = cat == selectedCategory
+                chip.setBackgroundResource(if (active) R.drawable.bg_tab_active else R.drawable.bg_tab_inactive)
+                chip.setTextColor(if (active) onLime else textPrimary)
+            }
+            tvBadge.text = if (result.usedCloudAi) {
+                "AI Detected · ${selectedCategory.label}"
+            } else {
+                "Smart Scan · ${selectedCategory.label}"
+            }
+        }
+
+        expenseCategories.forEach { cat ->
+            val chip = TextView(context).apply {
+                text = cat.label
+                textSize = 12.5f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setPadding(
+                    (14 * density).toInt(),
+                    (8 * density).toInt(),
+                    (14 * density).toInt(),
+                    (8 * density).toInt()
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    marginEnd = (8 * density).toInt()
+                }
+                setOnClickListener {
+                    HapticHelper.tap(this)
+                    selectedCategory = cat
+                    refreshCategoryChips()
+                }
+            }
+            chipViews.add(chip to cat)
+            catContainer.addView(chip)
+        }
+        refreshCategoryChips()
+
+        btnFullForm.setOnClickListener {
+            HapticHelper.tap(it)
+            val title = etTitle.text.toString().trim().ifEmpty { selectedCategory.label }
+            val amt = etAmount.text.toString().trim().toLongOrNull()
+            sheet.dismiss()
+            onOpenFullForm(title, selectedCategory, amt)
+        }
+
+        btnSave.setOnClickListener {
+            val title = etTitle.text.toString().trim().ifEmpty { selectedCategory.label }
+            val amount = etAmount.text.toString().trim().toLongOrNull()
+            if (amount == null || amount <= 0L) {
+                showInlineError(tvSnapError, etAmount, "Enter a valid amount")
+                etAmount.requestFocus()
+                return@setOnClickListener
+            }
+            HapticHelper.confirm(it)
+            sheet.dismiss()
+            onSave(title, selectedCategory, amount)
+        }
+
+        sheet.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        sheet.show()
+        etAmount.requestFocus()
+    }
+
+    fun showVoiceReviewSheet(
+        context: Context,
+        transcript: String,
+        items: List<SmartVoiceParser.VoiceItem>,
+        onSaveAll: (List<SmartVoiceParser.VoiceItem>) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_voice_review_sheet, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        view.findViewById<TextView>(R.id.tvVoiceTranscript).text = "\"$transcript\""
+        val container = view.findViewById<LinearLayout>(R.id.voiceItemsContainer)
+        val btnSaveAll = view.findViewById<TextView>(R.id.btnVoiceSaveAll)
+        val remaining = items.toMutableList()
+        val density = context.resources.displayMetrics.density
+
+        fun renderItems() {
+            container.removeAllViews()
+            btnSaveAll.text = if (remaining.size == 1) "Save 1 Item" else "Save All (${remaining.size})"
+            remaining.forEachIndexed { idx, item ->
+                val row = LinearLayout(context).apply {
+                    setBackgroundResource(R.drawable.bg_tab_inactive)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    orientation = LinearLayout.HORIZONTAL
+                    setPadding((12 * density).toInt(), (10 * density).toInt(), (12 * density).toInt(), (10 * density).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { bottomMargin = (8 * density).toInt() }
+                }
+                val infoCol = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                val tvTitle = TextView(context).apply {
+                    text = item.title
+                    textSize = 14f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                }
+                val tvSub = TextView(context).apply {
+                    val kind = if (item.isIncome) "Income" else item.category.label
+                    text = "$kind · ${Format.taka(item.amount)}"
+                    textSize = 12f
+                    setTextColor(
+                        ContextCompat.getColor(
+                            context,
+                            if (item.isIncome) R.color.income else R.color.text_secondary
+                        )
+                    )
+                }
+                infoCol.addView(tvTitle)
+                infoCol.addView(tvSub)
+
+                val btnRemove = TextView(context).apply {
+                    text = "×"
+                    textSize = 18f
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(context, R.color.expense))
+                    setPadding((10 * density).toInt(), (4 * density).toInt(), (6 * density).toInt(), (4 * density).toInt())
+                    setOnClickListener {
+                        HapticHelper.tap(this)
+                        remaining.removeAt(idx)
+                        if (remaining.isEmpty()) sheet.dismiss() else renderItems()
+                    }
+                }
+
+                row.addView(infoCol)
+                row.addView(btnRemove)
+                container.addView(row)
+            }
+        }
+        renderItems()
+
+        btnSaveAll.setOnClickListener {
+            if (remaining.isEmpty()) return@setOnClickListener
+            HapticHelper.confirm(it)
+            sheet.dismiss()
+            onSaveAll(remaining.toList())
+        }
+
+        sheet.show()
+    }
+
+    fun showPasteSmsSheet(
+        context: Context,
+        initialSms: String? = null,
+        onEnableAutoDetect: (() -> Unit)? = null,
+        onAutoFill: (MfsTransactionParser.ParsedMfsTx, includeFee: Boolean) -> Unit,
+        onSave: (MfsTransactionParser.ParsedMfsTx, includeFee: Boolean) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_paste_sms, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val etSms = view.findViewById<EditText>(R.id.etSmsInput)
+        val tvSmsError = view.findViewById<TextView>(R.id.tvSmsError)
+        val btnPasteClip = view.findViewById<View>(R.id.btnSmsPasteClip)
+        val tvAutoDetectHint = view.findViewById<TextView>(R.id.tvAutoDetectHint)
+        val layoutPreview = view.findViewById<View>(R.id.layoutSmsLivePreview)
+        val tvPreviewProvider = view.findViewById<TextView>(R.id.tvSmsPreviewProvider)
+        val tvPreviewMeta = view.findViewById<TextView>(R.id.tvSmsPreviewMeta)
+        val tvPreviewAmount = view.findViewById<TextView>(R.id.tvSmsPreviewAmount)
+        val cbFee = view.findViewById<android.widget.CheckBox>(R.id.cbIncludeFee)
+        val btnFill = view.findViewById<TextView>(R.id.btnSmsFillForm)
+        val btnSave = view.findViewById<TextView>(R.id.btnSmsParseSave)
+
+        fun updateLivePreview() {
+            val raw = etSms.text.toString().trim()
+            val parsed = if (raw.length >= 6) MfsTransactionParser.parseLocal(raw) else null
+            if (parsed == null || parsed.amount <= 0L) {
+                layoutPreview.visibility = View.GONE
+                btnSave.text = "Parse & Save"
+                return
+            }
+            val includeFee = !parsed.isIncome && cbFee.isChecked
+            val total = if (includeFee) parsed.amount + parsed.fee else parsed.amount
+            val sign = if (parsed.isIncome) "+" else "−"
+
+            layoutPreview.visibility = View.VISIBLE
+            tvPreviewProvider.text = "${parsed.provider} · ${parsed.actionLabel}"
+            val metaParts = mutableListOf<String>()
+            if (includeFee && parsed.fee > 0L) metaParts.add("Includes ${Format.taka(parsed.fee)} fee")
+            if (!parsed.trxId.isNullOrBlank()) metaParts.add("TrxID ${parsed.trxId}")
+            tvPreviewMeta.text = metaParts.joinToString(" · ").ifEmpty { parsed.category.label }
+
+            tvPreviewAmount.text = "$sign${Format.taka(total)}"
+            tvPreviewAmount.setTextColor(
+                ContextCompat.getColor(context, if (parsed.isIncome) R.color.income else R.color.expense)
+            )
+            btnSave.text = "Save ${Format.taka(total)}"
+        }
+
+        tvAutoDetectHint.visibility = View.GONE
+
+        btnPasteClip.setOnClickListener {
+            HapticHelper.tap(it)
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            val clip = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim()
+            if (!clip.isNullOrBlank()) {
+                tvSmsError.visibility = View.GONE
+                etSms.setText(clip)
+                etSms.setSelection(clip.length)
+            } else {
+                showInlineError(tvSmsError, etSms, "Clipboard is empty")
+            }
+        }
+
+        etSms.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (tvSmsError.visibility == View.VISIBLE) tvSmsError.visibility = View.GONE
+                updateLivePreview()
+            }
+        })
+        cbFee.setOnCheckedChangeListener { _, _ -> updateLivePreview() }
+
+        if (!initialSms.isNullOrBlank()) {
+            etSms.setText(initialSms)
+            etSms.setSelection(initialSms.length)
+        }
+        updateLivePreview()
+
+        fun parseAndHandle(isSave: Boolean) {
+            val raw = etSms.text.toString().trim()
+            if (raw.isEmpty()) {
+                showInlineError(tvSmsError, etSms, "Paste a transaction SMS first")
+                etSms.requestFocus()
+                return
+            }
+            btnFill.isEnabled = false
+            btnSave.isEnabled = false
+            btnSave.text = "Parsing..."
+            MfsTransactionParser.parseAsync(raw, allowAiFallback = true) { parsed ->
+                if (!sheet.isShowing) return@parseAsync
+                btnFill.isEnabled = true
+                btnSave.isEnabled = true
+                btnSave.text = "Parse & Save"
+                if (parsed == null) {
+                    showInlineError(tvSmsError, etSms, "Could not detect a valid transaction")
+                    return@parseAsync
+                }
+                HapticHelper.confirm(if (isSave) btnSave else btnFill)
+                sheet.dismiss()
+                if (isSave) onSave(parsed, cbFee.isChecked) else onAutoFill(parsed, cbFee.isChecked)
+            }
+        }
+
+        btnFill.setOnClickListener { parseAndHandle(isSave = false) }
+        btnSave.setOnClickListener { parseAndHandle(isSave = true) }
+
+        sheet.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+        sheet.show()
+        etSms.requestFocus()
+    }
+
+    fun showVoiceListeningSheet(
+        context: Context,
+        onTranscriptReady: (String) -> Unit
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_voice_listening, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val tvLangEn = view.findViewById<TextView>(R.id.tvVoiceLangEn)
+        val tvLangBn = view.findViewById<TextView>(R.id.tvVoiceLangBn)
+        val tvLangHint = view.findViewById<TextView>(R.id.tvVoiceLangHint)
+        val tvStatus = view.findViewById<TextView>(R.id.tvVoiceStatus)
+        val tvLiveText = view.findViewById<TextView>(R.id.tvVoiceLiveText)
+        val voiceWaveView = view.findViewById<VoiceWaveView>(R.id.voiceWaveView)
+        val btnCancel = view.findViewById<TextView>(R.id.btnVoiceCancel)
+        val btnDone = view.findViewById<TextView>(R.id.btnVoiceDone)
+
+        var useBangla = false
+        var latestTranscript = ""
+        var delivered = false
+        val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
+
+        fun applyLangUi() {
+            val activeBg = R.drawable.bg_tab_active
+            val onLime = ContextCompat.getColor(context, R.color.on_lime)
+            val secondary = ContextCompat.getColor(context, R.color.text_secondary)
+            if (useBangla) {
+                tvLangBn.setBackgroundResource(activeBg)
+                tvLangBn.setTextColor(onLime)
+                tvLangEn.background = null
+                tvLangEn.setTextColor(secondary)
+                tvLangHint.text = "বাংলায় বলুন · English-এর জন্য EN ট্যাপ করুন"
+                if (latestTranscript.isBlank()) {
+                    tvLiveText.text = "বলুন: \"চা ২০ টাকা, রিকশা ৪০\""
+                }
+            } else {
+                tvLangEn.setBackgroundResource(activeBg)
+                tvLangEn.setTextColor(onLime)
+                tvLangBn.background = null
+                tvLangBn.setTextColor(secondary)
+                tvLangHint.text = "Speak English or Banglish · Tap বাংলা for Bangla"
+                if (latestTranscript.isBlank()) {
+                    tvLiveText.text = "Try saying: \"Cha 20, Rickshaw 40\""
+                }
+            }
+            if (latestTranscript.isBlank()) {
+                tvLiveText.setTextColor(secondary)
+            }
+        }
+        applyLangUi()
+
+        fun startListening() {
+            val langTag = if (useBangla) "bn-BD" else "en-US"
+            val intent = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                )
+                putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, langTag)
+                putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            tvStatus.text = "Listening..."
+            recognizer.startListening(intent)
+        }
+
+        fun submitIfReady() {
+            if (delivered) return
+            delivered = true
+            val text = latestTranscript.trim()
+            sheet.dismiss()
+            if (text.isNotEmpty()) {
+                onTranscriptReady(text)
+            }
+        }
+
+        recognizer.setRecognitionListener(object : android.speech.RecognitionListener {
+            override fun onReadyForSpeech(params: android.os.Bundle?) {
+                tvStatus.text = "Listening..."
+            }
+
+            override fun onBeginningOfSpeech() {
+                tvStatus.text = "Hearing you..."
+            }
+
+            override fun onRmsChanged(rmsdB: Float) {
+                val level = ((rmsdB + 2f) / 12f).coerceIn(0.15f, 1.0f)
+                voiceWaveView.setRmsLevel(level)
+            }
+
+            override fun onBufferReceived(buffer: ByteArray?) = Unit
+
+            override fun onEndOfSpeech() {
+                tvStatus.text = "Processing..."
+            }
+
+            override fun onError(error: Int) {
+                if (!sheet.isShowing || delivered) return
+                if (latestTranscript.isNotBlank()) {
+                    submitIfReady()
+                } else {
+                    tvStatus.text = "Tap Done or switch language & speak"
+                }
+            }
+
+            override fun onResults(results: android.os.Bundle?) {
+                val spoken = results
+                    ?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                if (spoken.isNotEmpty()) {
+                    latestTranscript = spoken
+                    tvLiveText.text = spoken
+                    tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                }
+                submitIfReady()
+            }
+
+            override fun onPartialResults(partialResults: android.os.Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                if (partial.isNotEmpty()) {
+                    latestTranscript = partial
+                    tvLiveText.text = partial
+                    tvLiveText.setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                }
+            }
+
+            override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+        })
+
+        fun switchLanguage(bangla: Boolean) {
+            if (useBangla == bangla) return
+            useBangla = bangla
+            latestTranscript = ""
+            applyLangUi()
+            recognizer.cancel()
+            startListening()
+        }
+
+        tvLangEn.setOnClickListener {
+            HapticHelper.tap(it)
+            switchLanguage(bangla = false)
+        }
+        tvLangBn.setOnClickListener {
+            HapticHelper.tap(it)
+            switchLanguage(bangla = true)
+        }
+
+        btnCancel.setOnClickListener {
+            HapticHelper.tap(it)
+            delivered = true
+            sheet.dismiss()
+        }
+
+        btnDone.setOnClickListener {
+            HapticHelper.confirm(it)
+            if (latestTranscript.isNotBlank()) {
+                submitIfReady()
+            } else {
+                recognizer.stopListening()
+            }
+        }
+
+        sheet.setOnDismissListener {
+            try {
+                recognizer.destroy()
+            } catch (_: Exception) {
+            }
+        }
+
+        sheet.show()
+        startListening()
+    }
+
+    fun showAppUpdateSheet(
+        context: Context,
+        release: UpdateChecker.ReleaseInfo,
+        currentVersion: String
+    ) {
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_app_update, null)
+        val sheet = createEdgeToEdgeSheet(context, view)
+
+        val tvSubtitle = view.findViewById<TextView>(R.id.tvUpdateSubtitle)
+        val tvVersionPill = view.findViewById<TextView>(R.id.tvUpdateVersionPill)
+        val tvNotesHeader = view.findViewById<TextView>(R.id.tvUpdateNotesHeader)
+        val tvNotesBody = view.findViewById<TextView>(R.id.tvUpdateNotesBody)
+        val layoutActions = view.findViewById<View>(R.id.layoutUpdateActions)
+        val layoutProgress = view.findViewById<View>(R.id.layoutUpdateProgress)
+        val pbDownload = view.findViewById<android.widget.ProgressBar>(R.id.pbUpdateDownload)
+        val tvPct = view.findViewById<TextView>(R.id.tvUpdateProgressPct)
+        val tvBytes = view.findViewById<TextView>(R.id.tvUpdateProgressBytes)
+        val btnCancelDl = view.findViewById<View>(R.id.btnUpdateCancelDownload)
+        val btnLater = view.findViewById<View>(R.id.btnUpdateLater)
+        val btnNow = view.findViewById<View>(R.id.btnUpdateNow)
+        val btnSkip = view.findViewById<TextView>(R.id.btnUpdateSkip)
+
+        val curLabel = if (currentVersion.startsWith("v", ignoreCase = true)) currentVersion else "v$currentVersion"
+        tvVersionPill.text = "$curLabel → ${release.displayVersion}"
+        val sizeMb = if (release.apkSizeBytes > 0L) {
+            String.format(Locale.US, " · %.1f MB APK", release.apkSizeBytes / (1024f * 1024f))
+        } else {
+            ""
+        }
+        tvSubtitle.text = "From GitHub Release$sizeMb"
+        tvNotesHeader.text = "WHAT'S NEW IN ${release.displayVersion.uppercase(Locale.US)}"
+        tvNotesBody.text = release.notes.joinToString("\n") { "✓  $it" }
+        btnSkip.text = "Skip version ${release.displayVersion}"
+
+        val cancelled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        btnLater.setOnClickListener {
+            HapticHelper.tap(it)
+            sheet.dismiss()
+        }
+        btnSkip.setOnClickListener {
+            HapticHelper.tap(it)
+            UserManager.setSkippedUpdateVersion(context, release.tagName)
+            sheet.dismiss()
+        }
+        btnCancelDl.setOnClickListener {
+            HapticHelper.tap(it)
+            cancelled.set(true)
+            layoutProgress.visibility = View.GONE
+            layoutActions.visibility = View.VISIBLE
+        }
+        btnNow.setOnClickListener {
+            HapticHelper.confirm(it)
+            sheet.dismiss()
+            val targetUrl = release.apkUrl?.takeIf { url -> url.isNotBlank() } ?: release.htmlUrl
+            try {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(targetUrl)))
+            } catch (_: Exception) {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(release.htmlUrl)))
+            }
+        }
+
+        sheet.setOnDismissListener { cancelled.set(true) }
+        sheet.show()
+    }
+
+    fun showInlineError(errorView: TextView, shakeTarget: View, message: String) {
+        HapticHelper.tap(shakeTarget)
+        errorView.text = message
+        errorView.alpha = 0f
+        errorView.visibility = View.VISIBLE
+        errorView.animate().alpha(1f).setDuration(180).start()
+        shakeTarget.animate().cancel()
+        shakeTarget.translationX = 0f
+        android.animation.ObjectAnimator.ofFloat(
+            shakeTarget, View.TRANSLATION_X, 0f, -12f, 12f, -8f, 8f, -4f, 4f, 0f
+        ).setDuration(300).start()
+    }
+
+    fun clearInlineErrorOnType(editText: EditText, errorView: TextView) {
+        editText.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: android.text.Editable?) {
+                if (errorView.visibility == View.VISIBLE) errorView.visibility = View.GONE
+            }
+        })
     }
 }

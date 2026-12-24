@@ -6,42 +6,42 @@
     <color name="cat_violet">#A78BFA</color>
     <color name="cat_teal">#2DD4BF</color>
 
-    <color name="bg_screen">#0A0B0E</color>
-    <color name="bg_card">#14161B</color>
-    <color name="bg_chip">#1E2128</color>
-    <color name="border_subtle">#14FFFFFF</color>
+    <color name="bg_screen">#0B120F</color>
+    <color name="bg_card">#131D19</color>
+    <color name="bg_chip">#1B2A24</color>
+    <color name="border_subtle">#22302A</color>
 
-    <color name="text_primary">#F8FAFC</color>
-    <color name="text_secondary">#94A3B8</color>
-    <color name="text_muted">#64748B</color>
+    <color name="text_primary">#F2F7F2</color>
+    <color name="text_secondary">#93A39A</color>
+    <color name="text_muted">#6E7F76</color>
 
-    <color name="on_lime">#0A0B0E</color>
+    <color name="on_lime">#12200A</color>
     <color name="accent_text">#A3E635</color>
     <color name="lime_soft">#2EA3E635</color>
     <color name="top_glow">#2EA3E635</color>
-    <color name="bg_screen_clear">#000A0B0E</color>
+    <color name="bg_screen_clear">#000B120F</color>
 
     <color name="income">#4ADE80</color>
     <color name="expense">#FB7185</color>
-    <color name="ink">#F8FAFC</color>
+    <color name="ink">#F2F7F2</color>
 
-    <color name="hero_start">#191E18</color>
-    <color name="hero_end">#111411</color>
-    <color name="hero_border">#4DA3E635</color>
-    <color name="hero_chip_bg">#14FFFFFF</color>
-    <color name="hero_income">#4ADE80</color>
-    <color name="hero_expense">#FB7185</color>
+    <color name="hero_start">#0F5A3F</color>
+    <color name="hero_end">#06402E</color>
+    <color name="hero_border">#26A3E635</color>
+    <color name="hero_chip_bg">#24FFFFFF</color>
+    <color name="hero_income">#BBF7D0</color>
+    <color name="hero_expense">#FECDD3</color>
     <color name="hero_text">#FFFFFFFF</color>
     <color name="hero_currency">#A3E635</color>
 
-    <color name="avatar_bg">#121316</color>
+    <color name="avatar_bg">#064E3B</color>
     <color name="avatar_text">#A3E635</color>
 
-    <color name="nav_bar">#14161B</color>
-    <color name="nav_bar_stroke">#1AFFFFFF</color>
-    <color name="nav_icon_inactive">#94A3B8</color>
+    <color name="nav_bar">#131D19</color>
+    <color name="nav_bar_stroke">#22302A</color>
+    <color name="nav_icon_inactive">#93A39A</color>
 
-    <color name="tile_bg">#14161B</color>
+    <color name="tile_bg">#131D19</color>
 
     <color name="ai_bg">#1FFBBF24</color>
     <color name="ai_border">#47D97706</color>

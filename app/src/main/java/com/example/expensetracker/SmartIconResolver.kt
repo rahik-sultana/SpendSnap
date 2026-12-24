@@ -12,6 +12,10 @@ import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -85,7 +89,7 @@ object SmartIconResolver {
     private const val PREF_LUCIDE_CACHE = "lucide_svg_cache"
 
     private val executor = Executors.newFixedThreadPool(2)
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val failedKeys = mutableSetOf<String>()
 
     fun filterLocalChoices(query: String): List<IconChoice> {
@@ -112,6 +116,13 @@ object SmartIconResolver {
             .getString("tx_$txId", null)
     }
 
+    fun clearCustomIconOverrides(context: Context) {
+        context.getSharedPreferences(PREF_ICON_OVERRIDES, Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .apply()
+    }
+
     fun cacheLucideSvg(context: Context, key: String, svgBody: String) {
         context.getSharedPreferences(PREF_LUCIDE_CACHE, Context.MODE_PRIVATE)
             .edit()
@@ -126,6 +137,79 @@ object SmartIconResolver {
     }
 
     fun findChoice(key: String?): IconChoice? = ICON_CHOICES.firstOrNull { it.key == key }
+
+    fun suggestCategory(title: String): Category? {
+        val text = title.trim().lowercase(Locale.ROOT)
+        if (text.isEmpty()) return null
+        return when {
+            hasAny(
+                text,
+                "book", "course", "tuition", "exam", "pen", "college",
+                "university", "school", "semester", "admission", "coaching",
+                "boi", "khata", "kolom", "beton", "porashona"
+            ) -> Category.EDUCATION
+
+            hasAny(
+                text,
+                "medicine", "oshudh", "osud", "doctor", "daktar", "pharmacy",
+                "hospital", "clinic", "checkup", "gym", "fitness", "workout",
+                "yoga", "salon", "haircut"
+            ) -> Category.HEALTH
+
+            hasAny(
+                text,
+                "rickshaw", "riksha", "cng", "auto", "bus", "train", "metro",
+                "ticket", "fuel", "petrol", "octane", "diesel", "uber", "pathao",
+                "bike", "car", "bhara", "fare", "flight", "plane", "jawa", "asha",
+                "gari", "nouka"
+            ) -> Category.TRANSPORT
+
+            hasAny(
+                text,
+                "electric", "electricity", "current", "biddut", "desco", "dpdc",
+                "wifi", "internet", "broadband", "router", "net bill", "net",
+                "recharge", "flexiload", "rent", "vara", "basa", "basha",
+                "wasa", "gas", "pani", "bill"
+            ) -> Category.BILLS
+
+            hasAny(
+                text,
+                "coffee", "tea", "cha", "latte", "cafe", "espresso", "pizza",
+                "burger", "shawarma", "fries", "momo", "fast food", "snack",
+                "lunch", "dinner", "breakfast", "nashta", "nasta", "kacchi",
+                "biryani", "tehari", "khichuri", "bhat", "vat", "ruti",
+                "fuchka", "chotpoti", "singara", "food", "khawa", "khabar",
+                "dupur", "dupurer", "raat", "rater", "sokal", "hotel",
+                "restora", "restaurant", "bazar", "grocery", "groceries",
+                "milk", "dudh", "juice"
+            ) -> Category.FOOD
+
+            hasAny(
+                text,
+                "movie", "cinema", "game", "concert", "hangout", "adda",
+                "party", "cake", "music", "spotify", "tour", "trip", "ghurte"
+            ) -> Category.LEISURE
+
+            hasAny(
+                text,
+                "shirt", "shoe", "dress", "pant", "bag", "shopping", "market",
+                "jama", "juta", "kapor", "kenakata", "gift", "laptop",
+                "computer", "pc"
+            ) -> Category.SHOPPING
+
+            else -> null
+        }
+    }
+
+    fun bindMatchPreview(iconView: ImageView, context: Context, match: LocalMatch) {
+        ImageViewCompat.setImageTintList(iconView, null)
+        iconView.setImageResource(match.iconRes)
+        if (match.preserveOriginalColors) {
+            iconView.clearColorFilter()
+        } else {
+            iconView.setColorFilter(ContextCompat.getColor(context, match.colorRes))
+        }
+    }
 
     fun matchLocal(title: String, fallbackCategory: Category): LocalMatch? {
         val text = title.trim().lowercase(Locale.ROOT)
@@ -150,16 +234,16 @@ object SmartIconResolver {
             hasAny(text, "bazar", "grocery", "groceries", "vegetable", "fish", "meat") ->
                 LocalMatch(R.drawable.ic_kw_grocery, R.color.accent_text)
 
-            hasAny(text, "bus", "train", "metro", "ticket") ->
+            hasAny(text, "bus", "train", "metro", "ticket", "gari", "nouka") ->
                 LocalMatch(R.drawable.ic_kw_bus, R.color.sky)
 
             hasAny(text, "fuel", "petrol", "octane", "diesel") ->
                 LocalMatch(R.drawable.ic_kw_fuel, R.color.amber)
 
-            hasAny(text, "flight", "plane", "air", "tour", "trip") ->
+            hasAny(text, "flight", "plane", "air", "tour", "trip", "ghurte") ->
                 LocalMatch(R.drawable.ic_kw_plane, R.color.sky)
 
-            hasAny(text, "electric", "electricity", "current", "desco", "dpdc") ->
+            hasAny(text, "electric", "electricity", "current", "biddut", "desco", "dpdc") ->
                 LocalMatch(R.drawable.ic_kw_bolt, R.color.amber)
 
             hasAny(text, "bkash", "nagad", "rocket", "card", "atm", "bank") ->
@@ -183,7 +267,7 @@ object SmartIconResolver {
             hasAny(text, "gift", "birthday", "salami", "present", "treat") ->
                 LocalMatch(R.drawable.ic_kw_gift, R.color.expense)
 
-            hasAny(text, "rent", "vara", "house", "room", "flat", "mess") ->
+            hasAny(text, "rent", "vara", "house", "room", "flat", "mess", "basa", "basha") ->
                 LocalMatch(R.drawable.ic_kw_home, R.color.cat_violet)
 
             hasAny(text, "recharge", "flexiload", "mobile", "sim", "mb", "airtime") ->
@@ -192,22 +276,34 @@ object SmartIconResolver {
             hasAny(text, "gym", "fitness", "workout", "yoga") ->
                 LocalMatch(R.drawable.ic_kw_gym, R.color.income)
 
-            hasAny(text, "lunch", "dinner", "breakfast", "nashta", "kacchi", "biryani", "food") ->
+            hasAny(
+                text,
+                "lunch", "dinner", "breakfast", "nashta", "nasta", "kacchi",
+                "biryani", "tehari", "khichuri", "bhat", "vat", "ruti",
+                "fuchka", "chotpoti", "singara", "food", "khawa", "khabar",
+                "dupur", "dupurer", "raat", "rater", "sokal", "hotel",
+                "restora", "restaurant"
+            ) ->
                 LocalMatch(R.drawable.ic_cat_food, R.color.accent_text)
 
-            hasAny(text, "uber", "pathao", "bike", "car", "bhara", "fare") ->
+            hasAny(text, "uber", "pathao", "bike", "car", "bhara", "fare", "jawa", "asha") ->
                 LocalMatch(R.drawable.ic_cat_transport, R.color.sky)
 
-            hasAny(text, "medicine", "oshudh", "doctor", "pharmacy", "hospital", "clinic") ->
+            hasAny(text, "medicine", "oshudh", "osud", "doctor", "daktar", "pharmacy", "hospital", "clinic", "checkup") ->
                 LocalMatch(R.drawable.ic_cat_health, R.color.income)
 
-            hasAny(text, "book", "course", "tuition", "exam", "pen", "college", "university") ->
+            hasAny(
+                text,
+                "book", "course", "tuition", "exam", "pen", "college",
+                "university", "school", "semester", "admission", "coaching",
+                "boi", "khata", "kolom", "beton", "porashona"
+            ) ->
                 LocalMatch(R.drawable.ic_cat_education, R.color.cat_teal)
 
-            hasAny(text, "movie", "cinema", "game", "concert", "hangout") ->
+            hasAny(text, "movie", "cinema", "game", "concert", "hangout", "adda") ->
                 LocalMatch(R.drawable.ic_cat_leisure, R.color.expense)
 
-            hasAny(text, "shirt", "shoe", "dress", "pant", "bag", "shopping", "market") ->
+            hasAny(text, "shirt", "shoe", "dress", "pant", "bag", "shopping", "market", "jama", "juta", "kapor", "kenakata") ->
                 LocalMatch(R.drawable.ic_cat_shopping, R.color.amber)
 
             hasAny(text, "loan", "loan back", "repay", "ferot", "borrow") ->
@@ -246,8 +342,118 @@ object SmartIconResolver {
         }
         val appCtx = context.applicationContext
         executor.execute {
-            val found = fetchLucideSearchResults(appCtx, q, limit = 12)
+            var found = fetchLucideSearchResults(appCtx, q, limit = 12)
+            if (found.isEmpty()) {
+                val synonym = CONCEPT_SYNONYMS[q]
+                if (synonym != null) {
+                    found = fetchLucideSearchResults(appCtx, synonym, limit = 12)
+                }
+            }
+            if (found.isEmpty()) {
+                found = generateAiOrFallbackIcons(appCtx, q)
+            }
             mainHandler.post { onResult(found) }
+        }
+    }
+
+    /**
+     * Automatically picks and caches a matching icon (or AI-generated SVG) for a newly
+     * scanned transaction if no local bundled icon already matches its title.
+     */
+    fun autoAssignIconForTransaction(
+        context: Context,
+        txId: Long,
+        title: String,
+        category: Category,
+        onAssigned: () -> Unit
+    ) {
+        if (matchLocal(title, category) != null) return
+        val token = extractLookupToken(title, category) ?: return
+        val appCtx = context.applicationContext
+        searchOnlineLucideIcons(appCtx, token) { hits ->
+            val best = hits.firstOrNull() ?: return@searchOnlineLucideIcons
+            setCustomIconKey(appCtx, txId, best.key)
+            onAssigned()
+        }
+    }
+
+    data class AiClassification(
+        val category: Category?,
+        val iconKey: String?,
+        val keyword: String? = null
+    )
+
+    fun parseAiClassification(rawText: String): AiClassification? {
+        val catMatch = Regex(""""category"\s*:\s*"([A-Za-z_]+)"""").find(rawText)
+        val kwMatch = Regex(""""keyword"\s*:\s*"([^"]+)"""").find(rawText)
+        val catName = catMatch?.groupValues?.get(1)?.trim()?.uppercase(Locale.ROOT).orEmpty()
+        val category = Category.entries.firstOrNull {
+            it.name == catName && it != Category.INCOME
+        }
+        val keyword = kwMatch?.groupValues?.get(1)?.trim()?.lowercase(Locale.ROOT)
+            ?.takeIf { it.isNotBlank() }
+        return if (category == null && keyword == null) null
+        else AiClassification(category = category, iconKey = null, keyword = keyword)
+    }
+
+    /**
+     * Classifies unknown English, Banglish, or Bangla expense titles via Gemini AI,
+     * resolves a matching Lucide icon, and caches the result locally for offline reuse.
+     */
+    fun classifyAndResolveIconAsync(
+        context: Context,
+        query: String,
+        onResult: (AiClassification?) -> Unit
+    ) {
+        val normalized = query.trim().lowercase(Locale.ROOT)
+        if (normalized.length < 3) {
+            mainHandler.post { onResult(null) }
+            return
+        }
+        val appCtx = context.applicationContext
+        val prefs = appCtx.getSharedPreferences("smart_icon_ai_cache", Context.MODE_PRIVATE)
+        val cached = prefs.getString(normalized, null)
+        if (cached != null) {
+            val parts = cached.split("|", limit = 2)
+            val cat = parts.getOrNull(0)?.let { name ->
+                Category.entries.firstOrNull { it.name == name && it != Category.INCOME }
+            }
+            val key = parts.getOrNull(1)?.takeIf { it.isNotBlank() }
+            mainHandler.post { onResult(AiClassification(cat, key)) }
+            return
+        }
+
+        executor.execute {
+            var resolved: AiClassification? = null
+            try {
+                val aiText = runBlocking {
+                    val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                        .generativeModel("gemini-2.5-flash")
+                    val prompt = """
+                        Classify this personal expense title (may be English, Banglish, or Bangla): "$query".
+                        Reply ONLY with valid JSON (no markdown):
+                        {"category":"FOOD|TRANSPORT|SHOPPING|BILLS|LEISURE|EDUCATION|HEALTH|OTHER","keyword":"single-english-lucide-icon-word"}
+                    """.trimIndent()
+                    model.generateContent(prompt).text?.trim().orEmpty()
+                }
+                val parsed = parseAiClassification(aiText)
+                if (parsed != null) {
+                    var iconKey: String? = null
+                    val kw = parsed.keyword
+                    if (kw != null) {
+                        val hits = fetchLucideSearchResults(appCtx, kw, limit = 3)
+                        iconKey = hits.firstOrNull()?.key
+                            ?: findChoice(kw)?.key
+                            ?: generateAiOrFallbackIcons(appCtx, kw).firstOrNull()?.key
+                    }
+                    resolved = AiClassification(parsed.category, iconKey, kw)
+                    prefs.edit()
+                        .putString(normalized, "${parsed.category?.name.orEmpty()}|${iconKey.orEmpty()}")
+                        .apply()
+                }
+            } catch (_: Exception) {
+            }
+            mainHandler.post { onResult(resolved) }
         }
     }
 
@@ -370,6 +576,38 @@ object SmartIconResolver {
         }
     }
 
+    private val CONCEPT_SYNONYMS = mapOf(
+        "farming" to "tractor",
+        "agriculture" to "sprout",
+        "garden" to "flower",
+        "gardening" to "flower",
+        "bazar" to "shopping-basket",
+        "cha" to "coffee",
+        "tea" to "coffee",
+        "khawa" to "utensils",
+        "khabar" to "utensils",
+        "dupur" to "utensils",
+        "bhat" to "utensils",
+        "fuchka" to "utensils",
+        "daktar" to "stethoscope",
+        "osud" to "pill",
+        "boi" to "book-open",
+        "jama" to "shirt",
+        "rickshaw" to "bike",
+        "tuition" to "graduation-cap",
+        "mess" to "home",
+        "hostel" to "bed",
+        "medicine" to "pill",
+        "doctor" to "stethoscope",
+        "cricket" to "trophy",
+        "football" to "trophy",
+        "gym" to "dumbbell",
+        "petrol" to "fuel",
+        "fuel" to "fuel",
+        "salary" to "wallet",
+        "freelance" to "laptop"
+    )
+
     private fun fetchLucideSearchResults(
         context: Context,
         query: String,
@@ -377,7 +615,7 @@ object SmartIconResolver {
     ): List<OnlineIconChoice> {
         return try {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val searchUrl = URL("https://api.iconify.design/search?query=$encoded&prefix=lucide&limit=$limit")
+            val searchUrl = URL("https://api.iconify.design/search?query=$encoded&prefixes=lucide,tabler&limit=$limit")
             val searchConn = (searchUrl.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 3500
                 readTimeout = 3500
@@ -387,22 +625,18 @@ object SmartIconResolver {
             val iconsArr = searchJson.optJSONArray("icons") ?: return emptyList()
             if (iconsArr.length() == 0) return emptyList()
 
-            val names = ArrayList<String>()
+            val byPrefix = LinkedHashMap<String, MutableList<String>>()
             for (i in 0 until iconsArr.length()) {
                 val raw = iconsArr.optString(i)
-                val shortName = raw.removePrefix("lucide:")
-                if (shortName.isNotBlank()) names.add(shortName)
+                val colonIdx = raw.indexOf(':')
+                if (colonIdx <= 0) continue
+                val prefix = raw.substring(0, colonIdx)
+                val shortName = raw.substring(colonIdx + 1)
+                if (shortName.isNotBlank()) {
+                    byPrefix.getOrPut(prefix) { ArrayList() }.add(shortName)
+                }
             }
-            if (names.isEmpty()) return emptyList()
-
-            val batchUrl = URL("https://api.iconify.design/lucide.json?icons=${names.joinToString(",")}")
-            val batchConn = (batchUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout = 3500
-                readTimeout = 3500
-            }
-            if (batchConn.responseCode != HttpURLConnection.HTTP_OK) return emptyList()
-            val batchJson = JSONObject(batchConn.inputStream.bufferedReader().use { it.readText() })
-            val iconsObj = batchJson.optJSONObject("icons") ?: return emptyList()
+            if (byPrefix.isEmpty()) return emptyList()
 
             val palette = listOf(
                 R.color.accent_text,
@@ -415,27 +649,103 @@ object SmartIconResolver {
             )
 
             val out = ArrayList<OnlineIconChoice>()
-            names.forEachIndexed { idx, name ->
-                val body = iconsObj.optJSONObject(name)?.optString("body")
-                if (!body.isNullOrBlank()) {
-                    val key = "lucide:$name"
-                    cacheLucideSvg(context, key, body)
-                    val pretty = name.replace('-', ' ')
-                        .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
-                    out.add(
-                        OnlineIconChoice(
-                            key = key,
-                            label = pretty,
-                            svgBody = body,
-                            colorRes = palette[idx % palette.size]
+            var colorIdx = 0
+            for ((prefix, names) in byPrefix) {
+                val batchUrl = URL("https://api.iconify.design/$prefix.json?icons=${names.joinToString(",")}")
+                val batchConn = (batchUrl.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 3500
+                    readTimeout = 3500
+                }
+                if (batchConn.responseCode != HttpURLConnection.HTTP_OK) continue
+                val batchJson = JSONObject(batchConn.inputStream.bufferedReader().use { it.readText() })
+                val iconsObj = batchJson.optJSONObject("icons") ?: continue
+
+                for (name in names) {
+                    val body = iconsObj.optJSONObject(name)?.optString("body")
+                    if (!body.isNullOrBlank()) {
+                        val key = "$prefix:$name"
+                        cacheLucideSvg(context, key, body)
+                        val pretty = name.replace('-', ' ')
+                            .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+                        out.add(
+                            OnlineIconChoice(
+                                key = key,
+                                label = pretty,
+                                svgBody = body,
+                                colorRes = palette[colorIdx++ % palette.size]
+                            )
                         )
-                    )
+                    }
                 }
             }
             out
         } catch (_: Exception) {
             emptyList()
         }
+    }
+
+    private fun generateAiOrFallbackIcons(
+        context: Context,
+        query: String
+    ): List<OnlineIconChoice> {
+        val slug = query.replace(Regex("[^a-z0-9]+"), "_").trim('_').ifEmpty { "custom" }
+        val pretty = query.replaceFirstChar {
+            if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString()
+        }
+
+        // 1) Try Firebase AI (Gemini) to either map to Iconify keywords or generate a 24x24 SVG
+        try {
+            val aiResponse = runBlocking {
+                val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                    .generativeModel("gemini-3.5-flash-lite")
+                val prompt = """
+                    User wants a minimalist 24x24 stroke icon for "$query".
+                    Reply ONLY with valid JSON (no markdown):
+                    {"keyword":"single-english-icon-word","svg":"<path d=\"...\"/>"}
+                    Rules for svg: viewBox 0 0 24 24, stroke-only <path>, <circle>, <rect>, or <line> elements, no <svg> wrapper, no fill attributes.
+                """.trimIndent()
+                model.generateContent(prompt).text?.trim().orEmpty()
+            }
+            val start = aiResponse.indexOf('{')
+            val end = aiResponse.lastIndexOf('}')
+            if (start >= 0 && end > start) {
+                val json = JSONObject(aiResponse.substring(start, end + 1))
+                val keyword = json.optString("keyword", "").trim().lowercase(Locale.ROOT)
+                val svg = json.optString("svg", "").trim()
+
+                val results = ArrayList<OnlineIconChoice>()
+                if (svg.isNotBlank() && LucideVectorDrawable.parseSvgBody(svg).isNotEmpty()) {
+                    val aiKey = "ai:$slug"
+                    cacheLucideSvg(context, aiKey, svg)
+                    results.add(
+                        OnlineIconChoice(
+                            key = aiKey,
+                            label = pretty,
+                            svgBody = svg,
+                            colorRes = R.color.accent_text
+                        )
+                    )
+                }
+                if (keyword.isNotBlank() && keyword != query) {
+                    results.addAll(fetchLucideSearchResults(context, keyword, limit = 6))
+                }
+                if (results.isNotEmpty()) return results
+            }
+        } catch (_: Exception) {
+        }
+
+        // 2) Guaranteed offline custom vector fallback so search is never empty
+        val fallbackSvg = """<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="3.5"/>"""
+        val genKey = "gen:$slug"
+        cacheLucideSvg(context, genKey, fallbackSvg)
+        return listOf(
+            OnlineIconChoice(
+                key = genKey,
+                label = pretty,
+                svgBody = fallbackSvg,
+                colorRes = R.color.accent_text
+            )
+        )
     }
 
     fun applyLucideBadge(

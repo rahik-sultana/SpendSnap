@@ -115,9 +115,12 @@ Development is progressing with modern UI/UX overhaul:
   - Expense/Transfer types display spending categories (`Food`, `Transport`, `Shopping`, `Bills`, `Leisure`, `Education`, `Health`, `Other`).
   - Income type dynamically switches the 4×2 category grid to income-specific categories (`Salary`, `Tuition`, `Loan Back`, `Freelance`, `Business`, `Bonus/Gift`, `Allowance`, `Other`).
 - **Dashboard Quick Budget Dialog (`DashboardFragment`):** Tapping the Dashboard **Budget** quick tile directly opens the styled `Monthly budget` dialog (`AppDialogs.showBudgetDialog`) showing current spent vs. budget percentage, saving changes to `UserManager` + Cloud Firestore, checking alert thresholds (`NotificationHelper.checkAndNotifyBudget`), and displaying a confirmation snackbar.
-- **Merged `fix-ui` Enhancements:**
-  - **Weekly Chart & Day Sheet (`DashboardFragment`):** Sat–Fri 3-tier weekly spending bar chart with tap-to-inspect `DayTransactionsSheet` (`dialog_day_tx_sheet.xml`) and direct add-for-day support.
-  - **Edit Mode & Smart Icons (`AddExpenseActivity`, `SmartIconResolver`, `LucideVectorDrawable`):** Edit existing transactions (`EXTRA_EDIT_TX_ID`), offline keyword vector matching (27+ bundled icons), searchable online Lucide icon picker (`dialog_icon_picker_sheet.xml`), and Transaction Actions sheet (`dialog_tx_actions_sheet.xml`).
+- **Merged `fix-ui` & `v1.0.1` Enhancements:**
+  - **SpendSnap Rebrand & UI Polish:** Rebranded root project to `SpendSnap`, Plus Jakarta Sans typography, Midnight Slate light hero card, floating auto-hiding bottom nav (`CurvedBottomNavView`), swipeable `ViewPager2` tabs, circular header avatar, and configurable haptic feedback.
+  - **AI Snap & Fill, Voice Log & MFS/SMS Auto-Detect:** Custom CameraX scanner (`SnapCameraActivity`) with Gemini Vision (`gemini-3.5-flash-lite`) & ML Kit OCR fallback, Bangla/English `VoiceWaveView` voice logging, and 1-tap Paste / MFS notification SMS auto-detection.
+  - **Weekly Chart & Day Sheet (`DashboardFragment`):** Sat–Fri 3-tier weekly spending bar chart with week date-range switcher, tap-to-inspect `DayTransactionsSheet` (`dialog_day_tx_sheet.xml`), and direct add-for-day support.
+  - **Edit Mode & Smart Icons (`AddExpenseActivity`, `SmartIconResolver`, `LucideVectorDrawable`):** Edit existing transactions (`EXTRA_EDIT_TX_ID`), offline keyword vector matching, searchable online Lucide + Tabler icon picker (`dialog_icon_picker_sheet.xml`), and Transaction Actions sheet (`dialog_tx_actions_sheet.xml`).
+  - **Export, Cloud & Release (`v1.0.1`):** PDF & CSV export, Cloud Firestore avatar sync, GitHub Release auto-updater, Firebase App Check, and ProGuard R8 release rules.
 
 ## 11. Golden Rule
 My confirmed requirements are the source of truth.

@@ -13,41 +13,41 @@
     <color name="cat_teal">#0D9488</color>
 
     <!-- ===== LIGHT theme tokens (values-night overrides these) ===== -->
-    <color name="bg_screen">#F4F5F7</color>
+    <color name="bg_screen">#F3F5EE</color>
     <color name="bg_card">#FFFFFF</color>
-    <color name="bg_chip">#ECEEF2</color>
-    <color name="border_subtle">#E2E6ED</color>
+    <color name="bg_chip">#E9EEDF</color>
+    <color name="border_subtle">#E1E6D8</color>
 
-    <color name="text_primary">#111318</color>
-    <color name="text_secondary">#64748B</color>
-    <color name="text_muted">#94A3B8</color>
+    <color name="text_primary">#121A14</color>
+    <color name="text_secondary">#5B6A60</color>
+    <color name="text_muted">#8A978E</color>
 
     <!-- Text that sits ON a lime fill (never white!) -->
-    <color name="on_lime">#121316</color>
+    <color name="on_lime">#12200A</color>
     <!-- Lime is too light as text on off-white, so links use a darker lime -->
-    <color name="accent_text">#4D7C0F</color>
+    <color name="accent_text">#3F6212</color>
     <color name="lime_soft">#2EA3E635</color>
-    <color name="top_glow">#12A3E635</color>
+    <color name="top_glow">#26A3E635</color>
     <!-- Same color as bg_screen but fully transparent (for gradients) -->
-    <color name="bg_screen_clear">#00F4F5F7</color>
+    <color name="bg_screen_clear">#00F3F5EE</color>
 
-    <color name="income">#16A34A</color>
-    <color name="expense">#E11D48</color>
-    <color name="ink">#121316</color>
+    <color name="income">#15803D</color>
+    <color name="expense">#BE123C</color>
+    <color name="ink">#121A14</color>
 
-    <!-- Hero balance card (Light: soft lime-white gradient) -->
-    <color name="hero_start">#FFFFFF</color>
-    <color name="hero_end">#F2FCE2</color>
-    <color name="hero_border">#CBEB8B</color>
-    <color name="hero_chip_bg">#0F111318</color>
-    <color name="hero_income">#16A34A</color>
-    <color name="hero_expense">#E11D48</color>
-    <color name="hero_text">#111318</color>
-    <color name="hero_currency">#4D7C0F</color>
+    <!-- Hero balance card (Light & Dark: Emerald luxury gradient) -->
+    <color name="hero_start">#166534</color>
+    <color name="hero_end">#14532D</color>
+    <color name="hero_border">#00000000</color>
+    <color name="hero_chip_bg">#24FFFFFF</color>
+    <color name="hero_income">#BBF7D0</color>
+    <color name="hero_expense">#FECDD3</color>
+    <color name="hero_text">#FFFFFFFF</color>
+    <color name="hero_currency">#A3E635</color>
 
-    <!-- Avatar -->
-    <color name="avatar_bg">#ECFCCB</color>
-    <color name="avatar_text">#365314</color>
+    <!-- Avatar (Deep Emerald + Lime) -->
+    <color name="avatar_bg">#064E3B</color>
+    <color name="avatar_text">#A3E635</color>
 
     <!-- Quick action tile -->
     <color name="tile_bg">#FFFFFF</color>
@@ -66,11 +66,11 @@
     <color name="snackbar_bg">#121316</color>
     <color name="snackbar_text">#F8FAFC</color>
 
-    <!-- Bottom navigation (Light: crisp white bar with slate icons & lime puck) -->
+    <!-- Bottom navigation (Light: crisp white floating pill & lime puck) -->
     <color name="nav_bar">#FFFFFF</color>
-    <color name="nav_bar_stroke">#E2E6ED</color>
+    <color name="nav_bar_stroke">#E6EBF3</color>
     <color name="nav_icon_inactive">#64748B</color>
-    <color name="nav_icon_active">#111318</color>
+    <color name="nav_icon_active">#1A2E05</color>
 
     <!-- ===== Legacy aliases (still used by screens not redesigned yet).
          Remove after Step 6 when every layout uses the tokens above. ===== -->
